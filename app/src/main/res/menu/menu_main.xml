@@ -1,13 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  工具栏菜单。
-  有 icon + showAsAction="ifRoom" → 渲染成标准的图标按钮；
-  之前只有 title 没有 icon，Material 主题会把它画成一个带绿色背景的大文字按钮，
-  既难看又占地方，所以这里补了图标。title 仍然保留：无障碍读屏和长按提示会用到。
+  工具栏菜单 = 右上角那个文件夹图标。
+
+  注意：这个文件不是界面布局，它只是一组"菜单项的数据"，
+  必须挂到 activity_main.xml 里的 <MaterialToolbar> 上才会显示出来。
+
+  ===== 它和 MainActivity.kt 是怎么对上的 =====
+  和 layout 不一样：menu **不会生成 Binding 类**，只在 R 里留下两个名字。
+
+      整个文件                     →  R.menu.menu_main
+                                     MainActivity.kt 第 54 行：
+                                     menuInflater.inflate(R.menu.menu_main, menu)
+
+      android:id="@+id/action_open" →  R.id.action_open
+                                     MainActivity.kt 里：
+                                     item.itemId == R.id.action_open
+
+  分工：这个文件只管"有哪些按钮"，"点了之后干什么"写在 kt 里。
 -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <!--
+      一个 <item> = 一个菜单按钮。四个属性各管一件事：
+
+        android:id        代码里靠它认出"点的是哪个"，即 R.id.action_open
+        android:icon      图标；@drawable/ic_folder_open 指向
+                          res/drawable/ic_folder_open.xml 那个矢量图
+        android:title     文字说明：读屏软件会念它，长按也会提示
+        app:showAsAction  always 一直显示 / ifRoom 有空间才显示 / never 塞进"三个点"
+    -->
     <item
         android:id="@+id/action_open"
         android:icon="@drawable/ic_folder_open"

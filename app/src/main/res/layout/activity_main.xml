@@ -6,6 +6,17 @@
 
   TextView 是 Markwon 渲染的目标控件 —— Markdown 最终会被转成带样式的
   Spannable 文本塞进这个 TextView 里，不是 WebView，所以非常轻量。
+
+  ===== 这个文件和 MainActivity.kt 是怎么对上的 =====
+  下面每个 android:id 都会在编译时变成 MainActivity 里 binding 的一个字段：
+
+      android:id="@+id/toolbar"   →   binding.toolbar
+      android:id="@+id/scroll"    →   binding.scroll
+      android:id="@+id/content"   →   binding.content
+      最外层 LinearLayout（无 id）→   binding.root
+
+  所以：想换个 id 名字，必须两边一起改（XML 改了、代码没改会编译报错）。
+  XML 里没写 id 的控件，代码完全访问不到。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"

@@ -1,5 +1,8 @@
+// 【Kotlin 语法】package：声明本文件属于哪个包，必须和目录结构一致：
+//   java/com/example/readmarkdown/MainActivity.kt  →  package com.example.readmarkdown
 package com.example.readmarkdown
 
+// 【Kotlin 语法】import：引入用到的其它类，相当于 C 的 #include
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -13,116 +16,147 @@ import io.noties.markwon.Markwon
 import java.io.IOException
 
 /**
- * 应用唯一的界面（Activity）。
+ * 应用唯一的界面。
  *
- * 一个 Activity ≈ 一个"屏幕"。它的生命周期由系统调用：
- *   onCreate   → 界面第一次创建（我们在这里搭 UI）
- *   onDestroy  → 界面被销毁
- * 中间还有 onStart / onResume / onPause / onStop，初学阶段先只记住 onCreate。
+ * Android 没有 main() 方法。真正的入口在系统框架里，它创建这个类的对象之后，
+ * 会调用下面的 onCreate()。
  *
- * 这个页面只做两件事：
- *   1. 启动时把 assets/sample.md 渲染出来（assets 是打进 APK 的只读文件区）
- *   2. 点右上角"打开"，用系统文件选择器挑一个 .md 文件渲染
+ * 本文件按「什么时候执行」分成三段，从上到下就是阅读顺序：
+ *   一、启动流程 —— 界面创建时，系统自动调用
+ *   二、菜单流程 —— 系统回调：要显示菜单时 / 用户点了菜单项时
+ *   三、打开文件 —— 用户选完文件之后
+ *
+ * 这三段不是顺序执行的：一 是启动时跑一遍；二、三 是你操作时才触发。
  */
+
+// 【Kotlin 语法】class 定义类；":" 后面是父类，"()" 表示调用父类的构造函数
 class MainActivity : AppCompatActivity() {
 
-    /**
-     * ViewBinding：编译期根据 activity_main.xml 自动生成 ActivityMainBinding，
-     * 里面每个带 android:id 的控件都变成一个属性，不用到处 findViewById，
-     * 而且 id 写错在编译期就会报错。需要在 app/build.gradle.kts 里开启。
-     */
+    // ===================== 用到的成员 =====================
+    //
+    // activity_main.xml 里每个 android:id 都对应这里的一个字段（XML → 代码的桥）：
+    //     @+id/toolbar  →  binding.toolbar
+    //     @+id/scroll   →  binding.scroll
+    //     @+id/content  →  binding.content
+    //     最外层无 id  →  binding.root
+    //
+    // 【Kotlin 语法】lateinit var：先声明、稍后再赋值（必须写明类型）
+    //              var = 可变；val = 只读（类似 Java 的 final）
     private lateinit var binding: ActivityMainBinding
 
-    /**
-     * Markwon 是"Markdown → Android 富文本(Spannable)"的渲染器。
-     * by lazy 表示第一次用到时才创建，避免拖慢启动。
-     */
+    // Markdown 渲染器
+    // 【Kotlin 语法】by lazy { }：第一次被用到时才执行大括号里的代码，之后一直复用
     private val markwon: Markwon by lazy { Markwon.create(this) }
 
-    /**
-     * 新版启动"选择文件界面"的方式（替代已废弃的 startActivityForResult）。
-     * ActivityResultContracts.OpenDocument 就是系统的文件选择器，
-     * 好处是：走系统 SAF 框架，**不需要申请任何存储权限**。
-     * 用户选了文件会回调拿到 uri；用户返回不选则 uri 为 null。
-     */
+    // 系统文件选择器：用户选完文件后，会执行大括号里的代码
+    // 【Kotlin 语法】尾随 lambda：当最后一个参数是函数时，可以把它写到大括号外面
+    // 【Kotlin 语法】Uri? 末尾的 ? 表示这个参数可能为 null
     private val pickDocument =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-            if (uri == null) {
-                // 用户按了返回键，什么都没选，直接忽略
-                return@registerForActivityResult
-            }
-            openDocument(uri)
+            if (uri != null) openDocument(uri)
         }
 
+    // ====================================================================
+    // 一、启动流程（界面创建时，系统自动调用）
+    //     执行顺序：onCreate → loadSample → stripBom → render
+    // ====================================================================
+
+    // 【Kotlin 语法】override：重写父类的方法，系统会回调它
+    // 【Kotlin 语法】savedInstanceState: Bundle? —— 参数名: 类型，? 表示可为空
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 必须先调用父类的同名方法
         super.onCreate(savedInstanceState)
 
-        // ① 把 XML 布局"充气"成真正的 View 树，并设为这个 Activity 的内容
+        // 1. 加载布局：把 activity_main.xml 变成真正的控件对象（View 树）
+        //    执行完这一行，binding.toolbar / binding.content 才有值（之前是 null）
         binding = ActivityMainBinding.inflate(layoutInflater)
+
+        // 2. 挂到窗口：把这棵控件树显示出来，用户才看得见
+        //    漏掉这一行 = 界面一片空白
         setContentView(binding.root)
 
-        // ② 让工具栏充当系统的 ActionBar（主题里已改成 NoActionBar，否则会出现两条标题栏）
+        // 3. 指定标题栏：让布局里的 toolbar 充当系统 ActionBar
+        //    这一步同时决定了"菜单最终显示在哪个工具栏上"
         setSupportActionBar(binding.toolbar)
 
-        // ③ 先渲染一张自带的示例文档，保证空手启动也有内容看
+        // 4. 显示内置的示例文档 → 进入下面的 loadSample()
         loadSample()
     }
 
-    /**
-     * 渲染工具栏右上角的菜单。菜单项定义在 res/menu/menu_main.xml。
-     */
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.menu_main, menu)
-        return true
-    }
-
-    /**
-     * 菜单被点击时回调。返回 true 表示"这个事件我处理了"。
-     */
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_open -> {
-                // arrayOf(...) 允许用户选的文件类型（MIME type）。
-                // "text/*" 覆盖 .md/.txt；不少文件管理器把 .md 识别成 octet-stream，所以再加上它。
-                pickDocument.launch(arrayOf("text/*", "application/octet-stream"))
-                true
-            }
-
-            else -> super.onOptionsItemSelected(item)
-        }
-    }
-
-    /** 读取 APK 内打包的 assets/sample.md 并渲染 */
+    // 4.1 读取 assets 里的示例文档
+    // 【Kotlin 语法】use { } 会自动关闭文件流（相当于 Java 的 try-with-resources）
     private fun loadSample() {
         val markdown = assets.open("sample.md").bufferedReader().use { it.readText() }
+        // 4.2 去掉 BOM → 4.3 显示
         render(getString(R.string.sample_title), stripBom(markdown))
     }
 
-    /**
-     * 读取用户选中的文件。
-     *
-     * ⚠️ 关键知识点：**读文件（磁盘 IO）绝不能放在主线程**，
-     * 否则文件一大就会卡住界面甚至 ANR（应用无响应）被系统杀掉。
-     * 所以这里开一个后台 Thread 读取，读完再切回主线程更新 UI
-     * （Android 的 View 只能在主线程操作）。
-     */
+    // 4.2 去掉文件开头的 BOM（记事本保存的文件常有；不去掉第一个标题会显示成 "# xxx"）
+    // 【Kotlin 语法】单表达式函数：函数体只有一行时，可以用 = 直接返回，省掉 { return }
+    private fun stripBom(raw: String): String = raw.removePrefix("\uFEFF")
+
+    // 4.3 把 Markdown 显示到屏幕上
+    private fun render(title: String, markdown: String) {
+        // binding.content → XML 里 @+id/content 的那个 TextView
+        markwon.setMarkdown(binding.content, markdown)
+        // binding.toolbar → XML 里 @+id/toolbar
+        binding.toolbar.subtitle = title
+        // binding.scroll  → XML 里 @+id/scroll（滚回顶部）
+        binding.scroll.scrollTo(0, 0)
+    }
+
+    // ====================================================================
+    // 二、菜单流程（系统回调，不在上面的启动顺序里）
+    //     时机：工具栏要显示菜单时 → 用户点了菜单项时
+    // ====================================================================
+
+    // 时机：系统准备显示菜单，来问"你有哪些菜单项"
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        // 把 menu_main.xml 里的菜单项填进系统给的 menu 对象
+        menuInflater.inflate(R.menu.menu_main, menu)
+        // 返回 true = "有菜单"；false = "没有菜单"
+        return true
+    }
+
+    // 时机：用户点了菜单里的某一项
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        // item.itemId 是被点那一项的编号，和 XML 里 @+id/action_open 对应
+        if (item.itemId == R.id.action_open) {
+            // 弹出系统文件选择器；选完后会走到上面的 pickDocument 回调
+            pickDocument.launch(arrayOf("text/*", "application/octet-stream"))
+            return true  // 表示"这个点击我处理了"
+        }
+        // 不是我处理的，交回给系统
+        return super.onOptionsItemSelected(item)
+    }
+
+    // ====================================================================
+    // 三、打开文件流程（用户选完文件后）
+    //     执行顺序：openDocument → queryDisplayName → stripBom → render
+    // ====================================================================
+
+    // 3.1 读取用户选中的文件
     private fun openDocument(uri: Uri) {
+        // 开一个后台线程读文件，避免卡住界面
+        // 【Kotlin 语法】Thread { } 同样是尾随 lambda，大括号里的代码在另一个线程执行
         Thread {
+            // 【Kotlin 语法】runCatching { } 把可能抛异常的代码包成 Result，统一处理成功/失败
             val result = runCatching {
-                // content:// 这类 Uri 没有真实路径，必须通过 ContentResolver 打开流
+                // 【Kotlin 语法】?. 安全调用：左边为 null 就整体返回 null，不会崩溃
                 val text = contentResolver.openInputStream(uri)?.use { input ->
                     input.bufferedReader().use { it.readText() }
+                // 【Kotlin 语法】?: 猫王运算符：左边为 null 时取右边的值（这里选择抛异常）
                 } ?: throw IOException("无法打开该文件")
 
-                // 顺便查出文件名，显示在标题栏副标题上
-                val name = queryDisplayName(uri)
-                stripBom(text) to name
+                // 【Kotlin 语法】"a to b" 生成一个键值对 Pair，把正文和文件名一起带回
+                stripBom(text) to queryDisplayName(uri)
             }
 
-            // 切回主线程：Toast 和设置文字都必须在主线程
+            // 回到主线程才能改界面
             runOnUiThread {
+                // 【Kotlin 语法】(text, name) 是解构赋值：把 Pair 拆成两个变量
                 result.onSuccess { (text, name) -> render(name, text) }
-                    .onFailure { e ->
+                    .onFailure { e ->  // 读失败就弹提示
                         Toast.makeText(
                             this,
                             getString(R.string.read_failed, e.message ?: e::class.java.simpleName),
@@ -130,10 +164,10 @@ class MainActivity : AppCompatActivity() {
                         ).show()
                     }
             }
-        }.start()
+        }.start()  // 别忘了 start()，否则线程根本不会启动
     }
 
-    /** 通过 ContentResolver 查询文件显示名；查不到就退化为 Uri 末尾片段 */
+    // 3.2 查询文件名，显示在标题栏下面（查不到就用 Uri 末尾那段）
     private fun queryDisplayName(uri: Uri): String {
         val fallback = uri.lastPathSegment ?: getString(R.string.untitled)
         return runCatching {
@@ -144,22 +178,5 @@ class MainActivity : AppCompatActivity() {
                     if (index >= 0) cursor.getString(index) else null
                 }
         }.getOrNull() ?: fallback
-    }
-
-    /**
-     * 去掉文件开头的 UTF-8 BOM（字节序列 EF BB BF，读成字符串后是 \uFEFF）。
-     *
-     * 为什么必须处理：Windows 记事本、部分导出工具会给 UTF-8 文件加 BOM。
-     * 有 BOM 时文件实际是 "\uFEFF# 标题"，Markdown 解析器看到的第一个字符不是 '#'，
-     * 于是这一行不会被识别为标题，而是原样显示成 "# 标题"。
-     * 这是很多阅读器"第一个标题乱掉"的真正原因。
-     */
-    private fun stripBom(raw: String): String = raw.removePrefix("\uFEFF")
-
-    /** 把 Markdown 字符串渲染进 TextView，并更新标题、回到顶部 */
-    private fun render(title: String, markdown: String) {
-        markwon.setMarkdown(binding.content, markdown)
-        binding.toolbar.subtitle = title
-        binding.scroll.scrollTo(0, 0)
     }
 }
