@@ -26,6 +26,14 @@ android {
             }
         }
     }
+
+    // 开启 ViewBinding：编译时会为每个布局 XML 生成一个绑定类，
+    // MainActivity 里的 ActivityMainBinding 就是由 activity_main.xml 生成的。
+    // 不开这个开关，代码里的 ActivityMainBinding 会编译报"未解析的引用"。
+    buildFeatures {
+        viewBinding = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -36,6 +44,8 @@ dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
     implementation(libs.material)
+    // Markdown 渲染（版本号在 gradle/libs.versions.toml 里统一管理）
+    implementation(libs.markwon.core)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)

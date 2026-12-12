@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  工具栏菜单。
+  有 icon + showAsAction="ifRoom" → 渲染成标准的图标按钮；
+  之前只有 title 没有 icon，Material 主题会把它画成一个带绿色背景的大文字按钮，
+  既难看又占地方，所以这里补了图标。title 仍然保留：无障碍读屏和长按提示会用到。
+-->
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/action_open"
+        android:icon="@drawable/ic_folder_open"
+        android:title="@string/open_file"
+        app:showAsAction="ifRoom" />
+
+</menu>

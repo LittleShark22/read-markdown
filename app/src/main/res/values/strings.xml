@@ -1,3 +1,13 @@
 <resources>
     <string name="app_name">ReadMarkdown</string>
+
+    <!-- 工具栏菜单：打开文件 -->
+    <string name="open_file">打开</string>
+
+    <!-- 启动时渲染的示例文档标题 / 未知文件名的兜底文案 -->
+    <string name="sample_title">示例文档</string>
+    <string name="untitled">未命名文档</string>
+
+    <!-- %1$s 是占位符，运行时填入具体错误原因 -->
+    <string name="read_failed">读取失败：%1$s</string>
 </resources>
