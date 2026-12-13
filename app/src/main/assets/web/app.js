@@ -49,9 +49,10 @@
       .replace(/>/g, "&gt;");
   }
 
-  /* 自动识别语言的预算：单块 8000 字符、整篇累计 40000 字符，超出就按纯文本显示 */
+  /* 自动识别语言的预算：单块 8000 字符、整篇累计 120000 字符，超出就按纯文本显示。
+     高亮改成按需触发之后，这笔开销是随着滚动一点点付的，不用再卡那么死。 */
   var AUTO_HIGHLIGHT_MAX_CHARS = 8000;
-  var AUTO_HIGHLIGHT_TOTAL_BUDGET = 40000;
+  var AUTO_HIGHLIGHT_TOTAL_BUDGET = 120000;
   var autoHighlightBudget = AUTO_HIGHLIGHT_TOTAL_BUDGET;
 
   /* 取出 ```java 这种围栏标注的语言 */
@@ -92,6 +93,63 @@
       return hljs.highlightAuto(rawText).value;
     } catch (e) {
       return escapeHtml(rawText);
+    }
+  }
+
+  /* 代码卡片按需高亮 -----------------------------------------------------
+     大文档里「所有代码块一起上色」是渲染耗时的大头：几百个小块就得多花
+     一百多毫秒，而屏幕外的块用户根本看不见。所以：
+       · buildCodeCard 先塞纯文本（行高、换行点都和上色后一致，不会跳）；
+       · 滚到视口前后 600px 内才调 highlight.js 上色，上过就不再管；
+       · 每轮渲染结束时同步给当前这一屏上色，避免首帧看到没颜色的代码。
+     高亮只加 <span>，不改变文本和行高，所以阅读位置、滚动锚点都不受影响。 */
+
+  var codeCards = [];
+  var hlObserver = null;
+
+  function ensureHighlighted(card) {
+    if (!card || card.dataset.hl !== "pending") return;
+    var codeEl = card.querySelector("pre > code");
+    if (!codeEl) return;
+    card.dataset.hl = "done";
+    codeEl.innerHTML = highlightCode(
+      codeEl.__raw || codeEl.textContent,
+      codeEl.__lang || ""
+    );
+  }
+
+  function watchCardForHighlight(card) {
+    if (!("IntersectionObserver" in window)) {
+      ensureHighlighted(card);
+      return;
+    }
+    if (!hlObserver) {
+      hlObserver = new IntersectionObserver(
+        function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            if (!entries[i].isIntersecting) continue;
+            hlObserver.unobserve(entries[i].target);
+            ensureHighlighted(entries[i].target);
+          }
+        },
+        { rootMargin: "600px 0px" }
+      );
+    }
+    hlObserver.observe(card);
+  }
+
+  /* 把当前视口附近（上下各留一点余量）的代码块同步上色一遍 */
+  function highlightNearViewport() {
+    if (!codeCards.length) return;
+    var from = window.scrollY - 800;
+    var to = window.scrollY + window.innerHeight * 2;
+    for (var i = 0; i < codeCards.length; i++) {
+      var card = codeCards[i];
+      if (card.dataset.hl !== "pending") continue;
+      var top = card.offsetTop;
+      if (top > to) break; // 文档顺序，后面的更靠下
+      if (top + card.offsetHeight < from) continue;
+      ensureHighlighted(card);
     }
   }
 
@@ -137,7 +195,10 @@
     var newPre = document.createElement("pre");
     var newCode = document.createElement("code");
     newCode.className = "hljs";
-    newCode.innerHTML = highlightCode(rawText, lang);
+    // 先放纯文本，滚到视口附近再上色：几百个代码块一起高亮是渲染耗时的大头
+    newCode.textContent = rawText;
+    newCode.__raw = rawText;
+    newCode.__lang = lang;
     newPre.appendChild(newCode);
 
     var zoomBtn = document.createElement("button");
@@ -145,6 +206,8 @@
     zoomBtn.type = "button";
     zoomBtn.textContent = "放大";
     zoomBtn.addEventListener("click", function () {
+      // 还没滚到过这块就先补上高亮，全屏里不会是黑白字
+      ensureHighlighted(card);
       // 横屏样式：内容转 90°，顶栏按钮不转，屏幕锁定竖屏（Kotlin 侧负责锁）
       openViewer(newPre, { kind: "code", title: label, rotated: true });
     });
@@ -160,6 +223,10 @@
     card.appendChild(head);
     card.appendChild(newPre);
     preEl.replaceWith(card);
+
+    card.dataset.hl = "pending";
+    codeCards.push(card);
+    watchCardForHighlight(card);
   }
 
   /* ------------------------------------------------------------------
@@ -992,14 +1059,17 @@
     }
 
     // 3. 任务列表 → 打标记（去圆点、已完成变灰由 lists.css 负责）
-    var items = content.querySelectorAll("li");
-    for (var k = 0; k < items.length; k++) {
-      var li = items[k];
-      if (li.classList.contains("task")) continue;
-      var box = li.querySelector(
-        ":scope > input[type='checkbox'], :scope > p > input[type='checkbox']"
-      );
-      if (box) {
+    //    绝大多数文档没有复选框：整段跳过，省掉一次全量 li 扫描
+    if (content.querySelector("input[type='checkbox']")) {
+      var items = content.querySelectorAll("li");
+      for (var k = 0; k < items.length; k++) {
+        var li = items[k];
+        if (li.classList.contains("task")) continue;
+        // 只认 li 直接子节点上的复选框，或者 li > p > 复选框
+        var box = li.querySelector("input[type='checkbox']");
+        if (!box) continue;
+        var holder = box.parentElement;
+        if (holder !== li && (!holder || holder.parentElement !== li)) continue;
         li.classList.add("task");
         if (box.checked) li.classList.add("done");
       }
@@ -1102,12 +1172,20 @@
     // 顶部那段被工具栏盖住了，参照点往下让出 APP_BAR
     var limit = 60;
     var top = window.scrollY + APP_BAR;
+
+    // 标题在文档里是按顺序往下排的，所以直接二分：
+    // 上千个标题时逐个数一遍 getBoundingClientRect 要 30ms+，二分只要十来次
+    var line = top + limit;
+    var lo = 0;
+    var hi = headingEls.length - 1;
     var chosen = -1;
-    for (var i = 0; i < headingEls.length; i++) {
-      if (documentTop(headingEls[i].el) <= top + limit) {
-        chosen = i;
+    while (lo <= hi) {
+      var mid = (lo + hi) >> 1;
+      if (documentTop(headingEls[mid].el) <= line) {
+        chosen = mid;
+        lo = mid + 1;
       } else {
-        break;
+        hi = mid - 1;
       }
     }
     if (chosen < 0) return position;
@@ -1282,6 +1360,13 @@
     // 消毒：去掉 <script>、onclick= 这类危险内容
     content.innerHTML = DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
 
+    // 上一轮的代码卡片和观察者都作废
+    codeCards = [];
+    if (hlObserver) {
+      hlObserver.disconnect();
+      hlObserver = null;
+    }
+
     decorate();
     var tocStarted = performance.now();
     var toc = buildToc();
@@ -1298,6 +1383,8 @@
       position = null;
     }
     var mode = window.restoreReadingPosition(position, exact === true);
+    // 位置恢复之后再给这一屏上色，保证首帧就是有颜色的
+    highlightNearViewport();
     try {
       if (window.ReaderBridge && window.ReaderBridge.onPositionRestored) {
         window.ReaderBridge.onPositionRestored(mode, position !== null);
