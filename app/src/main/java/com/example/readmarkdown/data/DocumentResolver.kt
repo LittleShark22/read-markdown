@@ -2,6 +2,7 @@ package com.example.readmarkdown.data
 
 import android.content.ContentResolver
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
@@ -70,8 +71,7 @@ class DocumentResolver(private val resolver: ContentResolver) {
         docId.startsWith("raw:") -> docId.removePrefix("raw:")
         docId.startsWith("msf:") ->
             queryDataColumn(MediaStore.Files.getContentUri("external"), docId.removePrefix("msf:"))
-        docId.toLongOrNull() != null ->
-            queryDataColumn(MediaStore.Downloads.EXTERNAL_CONTENT_URI, docId)
+        docId.toLongOrNull() != null -> queryDownloads(docId)
         else -> null
     }
 
@@ -82,12 +82,25 @@ class DocumentResolver(private val resolver: ContentResolver) {
             "image" -> queryDataColumn(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, parts[1])
             "video" -> queryDataColumn(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, parts[1])
             "audio" -> queryDataColumn(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, parts[1])
-            "downloads" -> queryDataColumn(MediaStore.Downloads.EXTERNAL_CONTENT_URI, parts[1])
+            "downloads" -> queryDownloads(parts[1])
             // 非媒体文件（.md 之类）会被媒体库当作普通文档，编号落在 Files 集合里
             "document" -> queryDataColumn(MediaStore.Files.getContentUri("external"), parts[1])
             else -> null
         }
     }
+
+    /**
+     * 按主键查下载集合的路径。
+     *
+     * `MediaStore.Downloads` 是 API 29 才有的类，minSdk 24 的机器上直接引用会
+     * NoClassDefFoundError，所以老系统统一退回用途更广的 Files 集合。
+     */
+    private fun queryDownloads(id: String): String? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            queryDataColumn(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id)
+        } else {
+            queryDataColumn(MediaStore.Files.getContentUri("external"), id)
+        }
 
     /** MediaStore 的 `_data` 就是绝对路径。虽然被标记为废弃，但这里是唯一能问到的来源。 */
     @Suppress("DEPRECATION")

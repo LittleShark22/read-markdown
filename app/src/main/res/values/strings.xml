@@ -59,6 +59,8 @@
     <string name="details_copy_path">复制路径</string>
     <string name="details_remove_record">删除记录</string>
     <string name="record_removed">已从最近打开中移除</string>
+    <string name="forget_recent_title">删除这条记录？</string>
+    <string name="forget_recent_message">「%1$s」会从最近打开里移除，文件本身不受影响。</string>
     <string name="details_close">关闭</string>
     <string name="path_copied">路径已复制</string>
 
@@ -68,4 +70,20 @@
     <string name="file_missing_gone">这个文件的访问权限已经失效了，可能被移动或删除。\n\n要从最近打开里移除它吗？</string>
     <string name="remove">移除</string>
     <string name="cancel">取消</string>
+
+    <!-- 目录 -->
+    <string name="toc_title">目录</string>
+    <string name="toc_untitled">（无标题）</string>
+    <string name="toc_empty">这篇文档没有标题</string>
+    <string name="toc_not_ready">文档还在渲染，稍等一下</string>
+
+    <!-- 刷新 -->
+    <string name="action_refresh">刷新</string>
+    <string name="file_updated">文件已更新</string>
+
+    <!-- 超大文件 -->
+    <string name="file_too_large_title">文档太大</string>
+    <string name="file_too_large_message">「%1$s」约 %2$.1f MB，超过当前版本 %3$d MB 的渲染上限，暂时打不开。\n\n超过这个体积时排版会把渲染进程的内存吃满，导致应用被系统强制退出。</string>
+    <string name="render_gone">渲染内存不足，已退出当前文档</string>
+    <string name="position_reset">文件改动较大，已回到顶部</string>
 </resources>

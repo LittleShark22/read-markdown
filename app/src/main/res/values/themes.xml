@@ -8,7 +8,12 @@
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
 
-    <style name="Theme.ReadMarkdown" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <!--
+      分成两层是为了 windowLightNavigationBar：它是 API 27 的属性，
+      写在基础主题里会让老系统解析到含义不同的同名 attr。
+      基础主题放在这里，v27 再补上那一条（见 values-v27/themes.xml）。
+    -->
+    <style name="Base.Theme.ReadMarkdown" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">@color/brand_blue</item>
         <item name="colorPrimaryVariant">@color/brand_blue_dark</item>
         <item name="colorOnPrimary">@color/white</item>
@@ -27,10 +32,11 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
         <item name="android:navigationBarColor">@color/reader_bg</item>
-        <item name="android:windowLightNavigationBar">@bool/light_system_bars</item>
 
         <item name="android:textColorPrimary">@color/reader_text</item>
         <item name="android:textColorSecondary">@color/reader_text_secondary</item>
     </style>
+
+    <style name="Theme.ReadMarkdown" parent="Base.Theme.ReadMarkdown" />
 
 </resources>
