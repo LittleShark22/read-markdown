@@ -44,7 +44,9 @@ class MarkdownRenderer(
     /** 滚动停下 1 秒后上报的最新阅读位置（只进内存，落盘由外部决定）。 */
     private val onPosition: (ReadingPosition) -> Unit = {},
     /** 渲染后恢复位置的结果：mode = exact / anchor / ratio / top。 */
-    private val onPositionRestored: (String, Boolean) -> Unit = { _, _ -> }
+    private val onPositionRestored: (String, Boolean) -> Unit = { _, _ -> },
+    /** 全屏查看器开合（图表 / 代码共用），打开时要锁竖屏。 */
+    private val onOverlayOpen: (Boolean) -> Unit = {}
 ) {
 
     private val appContext = context.applicationContext
@@ -58,11 +60,16 @@ class MarkdownRenderer(
     private var loadFailed = false
 
     private var nightMode = true
+    /** 工具栏高度（CSS px），网页用它给正文留白 */
+    private var appBarCssPx = 0
     private var pendingMarkdown: String? = null
     private var pendingPosition: ReadingPosition? = null
     private var pendingExact = false
     private var pendingWelcome = false
     private var renderStartedAt = 0L
+
+    /** 全屏看图浮层的开合状态，返回键要据此决定是关浮层还是退出应用。 */
+    private var chartOverlayOpen = false
 
     init {
         webView.settings.apply {
@@ -88,7 +95,11 @@ class MarkdownRenderer(
                 onOpenSample = onOpenSample,
                 onToc = ::handleToc,
                 onPosition = onPosition,
-                onRestored = onPositionRestored
+                onRestored = onPositionRestored,
+                onOverlay = {
+                    chartOverlayOpen = it
+                    onOverlayOpen(it)
+                }
             ),
             BRIDGE_NAME
         )
@@ -100,6 +111,7 @@ class MarkdownRenderer(
                 if (destroyed || loadFailed) return
                 pageReady = true
                 applyTheme()
+                applyAppBarHeight()
                 pendingMarkdown?.let { markdown ->
                     val position = pendingPosition
                     val exact = pendingExact
@@ -233,6 +245,7 @@ class MarkdownRenderer(
     fun showWelcome() {
         if (destroyed) return
         pendingMarkdown = null
+        chartOverlayOpen = false
         if (pageReady) {
             webView.evaluateJavascript("window.showWelcome();", null)
         } else {
@@ -240,11 +253,26 @@ class MarkdownRenderer(
         }
     }
 
+    /** 全屏看图浮层是不是开着。 */
+    fun isChartOverlayOpen(): Boolean = chartOverlayOpen
+
+    /**
+     * 关掉全屏看图浮层。
+     * 返回 true 表示确实关了一个，调用方（返回键）就不要再把 Activity 关掉。
+     */
+    fun closeChartOverlay(): Boolean {
+        if (destroyed || !pageReady || !chartOverlayOpen) return false
+        chartOverlayOpen = false
+        webView.evaluateJavascript("window.closeChartOverlay();", null)
+        return true
+    }
+
     fun destroy() {
         destroyed = true
         pageReady = false
         pendingMarkdown = null
         pendingWelcome = false
+        chartOverlayOpen = false
         runCatching { webView.loadUrl("about:blank") }
         webView.stopLoading()
         webView.destroy()
@@ -254,6 +282,25 @@ class MarkdownRenderer(
         if (destroyed || !pageReady) return
         val name = if (nightMode) "dark" else "light"
         webView.evaluateJavascript("window.setTheme('$name');", null)
+    }
+
+    /**
+     * 把工具栏的高度告诉网页。
+     *
+     * 工具栏是浮在 WebView 上面的（见 activity_main.xml），全屏查看时把它藏起来
+     * 不会改变 WebView 的尺寸，网页就不会重排；代价是正文得自己让出这块高度，
+     * 所以这里传过去，页面用 CSS 变量 --app-bar 处理。
+     */
+    fun setAppBarHeight(px: Int) {
+        if (destroyed) return
+        val density = webView.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+        appBarCssPx = Math.round(px / density)
+        applyAppBarHeight()
+    }
+
+    private fun applyAppBarHeight() {
+        if (destroyed || !pageReady) return
+        webView.evaluateJavascript("window.setAppBarHeight($appBarCssPx);", null)
     }
 
     private fun evaluate(markdown: String, position: ReadingPosition?, exact: Boolean) {
@@ -292,7 +339,8 @@ class MarkdownRenderer(
         private val onOpenSample: () -> Unit,
         private val onToc: (Toc) -> Unit,
         private val onPosition: (ReadingPosition) -> Unit,
-        private val onRestored: (String, Boolean) -> Unit
+        private val onRestored: (String, Boolean) -> Unit,
+        private val onOverlay: (Boolean) -> Unit
     ) {
 
         private val mainHandler = Handler(Looper.getMainLooper())
@@ -342,6 +390,12 @@ class MarkdownRenderer(
         @JavascriptInterface
         fun onPositionRestored(mode: String, hadPosition: Boolean) {
             mainHandler.post { onRestored(mode, hadPosition) }
+        }
+
+        /** 全屏看图浮层开合：true 打开、false 关闭。 */
+        @JavascriptInterface
+        fun onOverlayOpen(open: Boolean) {
+            mainHandler.post { onOverlay(open) }
         }
 
         private fun parseToc(json: String): Toc {

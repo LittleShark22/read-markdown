@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.readmarkdown"
         minSdk = 24
         targetSdk = 37
-    versionCode = 6
-    versionName = "1.1.3"
+    versionCode = 7
+    versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

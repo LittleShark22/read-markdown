@@ -106,6 +106,9 @@ body {
   font-size: 16px;
   line-height: 1.78;
   padding: 14px 20px 56px;
+  /* 顶部多留出工具栏的高度：工具栏是浮在网页上的（见 activity_main.xml），
+     显隐它都不会让网页重排，代价是正文要自己避开它 */
+  padding-top: calc(14px + var(--app-bar, 56px));
   -webkit-text-size-adjust: 100%;
   overflow-wrap: break-word;
   word-break: break-word;

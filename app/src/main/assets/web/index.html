@@ -14,9 +14,15 @@
   <link rel="stylesheet" href="css/table.css" />
   <link rel="stylesheet" href="css/code-block.css" />
   <link rel="stylesheet" href="css/code-theme.css" />
+  <link rel="stylesheet" href="css/mermaid.css" />
+  <link rel="stylesheet" href="css/viewer.css" />
+  <link rel="stylesheet" href="css/chrome.css" />
   <link rel="stylesheet" href="css/welcome.css" />
 </head>
 <body>
+  <!-- 顶栏那一层的底色和模糊；原生工具栏背景是透明的，标题图标画在它上面 -->
+  <div class="app-bar" aria-hidden="true"></div>
+
   <!-- app.js 把渲染结果写进这里 -->
   <div id="content"></div>
 
@@ -37,10 +43,11 @@
     </div>
   </template>
 
-  <!-- 第三方库：Markdown 解析 / 代码高亮 / HTML 消毒 -->
+  <!-- 第三方库：Markdown 解析 / 代码高亮 / HTML 消毒 / 图表 -->
   <script src="vendor/marked.min.js"></script>
   <script src="vendor/highlight.min.js"></script>
   <script src="vendor/purify.min.js"></script>
+  <script src="vendor/mermaid.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

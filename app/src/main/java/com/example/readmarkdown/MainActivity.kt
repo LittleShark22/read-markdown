@@ -1,6 +1,8 @@
 package com.example.readmarkdown
 
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -11,6 +13,7 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.app.AppCompatActivity
@@ -86,6 +89,11 @@ class MainActivity : AppCompatActivity() {
         setSupportActionBar(binding.toolbar)
         setUpToolbarTitle()
 
+        // 工具栏是浮在 WebView 上面的，布局完成后再把它的高度告诉网页
+        binding.toolbar.post {
+            if (!isFinishing) renderer.setAppBarHeight(binding.toolbar.height)
+        }
+
         renderer = MarkdownRenderer(
             context = this,
             webView = binding.webview,
@@ -110,6 +118,23 @@ class MainActivity : AppCompatActivity() {
                 if (mode == MODE_TOP_MISS && hadPosition) {
                     Toast.makeText(this, R.string.position_reset, Toast.LENGTH_SHORT).show()
                 }
+            },
+            onOverlayOpen = { open ->
+                // 查看器打开期间把屏幕钉在当前方向上：用户把手机一倒，
+                // 系统再转一次会让内容跟着歪，还会重建界面把浮层弄丢。
+                // 钉「当前方向」而不是死锁竖屏，是因为手机本来就是横的时候
+                // 锁竖屏会立刻重建一次；那种情况直接吃满屏幕宽度就行。
+                requestedOrientation = if (!open) {
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                } else if (resources.configuration.orientation ==
+                    Configuration.ORIENTATION_LANDSCAPE
+                ) {
+                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
+                // 全屏看图/看代码时把工具栏收起来，把整块屏幕让出来
+                binding.toolbar.visibility = if (open) View.GONE else View.VISIBLE
             }
         )
         renderer.setNightMode(ThemePrefs.isDark(this))
@@ -121,19 +146,39 @@ class MainActivity : AppCompatActivity() {
         setUpThemeSwitch()
         binding.clearRow.setOnClickListener { confirmClearRecents() }
 
+        // 全屏看图时按返回键，先关浮层；没开浮层才走默认的退出逻辑
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    // 先关全屏看图，再关侧边栏，最后才退出
+                    if (renderer.closeChartOverlay()) return
+                    if (binding.drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                        binding.drawerLayout.closeDrawers()
+                        return
+                    }
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        )
+
         // 切换深浅色、旋转屏幕会让界面重建，这里把原来正在看的文档接着加载回来；
         // 真正的冷启动则直接打开最近读过的那个文件，没有记录就显示引导页
         val restoredUri = savedInstanceState?.getString(KEY_URI)
-        if (restoredUri != null) {
-            loadUri(
+        when {
+            restoredUri != null -> loadUri(
                 Uri.parse(restoredUri),
                 knownName = savedInstanceState.getString(KEY_TITLE),
                 fromRecent = true,
                 countAsOpen = false,
                 position = savedInstanceState.getString(KEY_POSITION)?.let { ReadingPosition.fromJson(it) }
             )
-        } else {
-            openMostRecentOrWelcome()
+            // 示例文档没有 URI，靠这个标记才能在旋转 / 切主题后回到原处
+            savedInstanceState?.getBoolean(KEY_SAMPLE) == true -> loadSampleAt(
+                savedInstanceState.getString(KEY_POSITION)?.let { ReadingPosition.fromJson(it) }
+            )
+            else -> openMostRecentOrWelcome()
         }
     }
 
@@ -167,6 +212,7 @@ class MainActivity : AppCompatActivity() {
         outState.putString(KEY_URI, currentUri)
         outState.putString(KEY_TITLE, currentTitle)
         outState.putString(KEY_POSITION, stampedPosition()?.toJson()?.toString())
+        outState.putBoolean(KEY_SAMPLE, currentIsSample)
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -746,7 +792,8 @@ class MainActivity : AppCompatActivity() {
         const val TAG = "MainActivity"
         const val KEY_URI = "state_uri"
         const val KEY_TITLE = "state_title"
-        const val KEY_POSITION = "state_position"
+    const val KEY_POSITION = "state_position"
+    const val KEY_SAMPLE = "state_sample"
 
         /** 页面回传的恢复结果：上次的锚点在改过的文档里找不到了 */
         const val MODE_TOP_MISS = "top-miss"

@@ -13,6 +13,8 @@ h6 {
   font-weight: 600;
   line-height: 1.35;
   color: var(--text-strong);
+  /* 工具栏浮在网页上面，跳到标题时要把它让出来，别藏在栏下面 */
+  scroll-margin-top: var(--app-bar, 56px);
 }
 
 h1 {
