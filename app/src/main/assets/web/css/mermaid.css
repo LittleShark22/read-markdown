@@ -1,0 +1,266 @@
+/* =====================================================================
+   mermaid.css —— 图表卡片 + 全屏查看浮层
+   卡片结构（app.js 里 buildMermaidCard 生成）：
+     .mermaid-card
+       .mermaid-head   左侧标签，右侧 [代码] [放大]
+       .mermaid-body
+         .mermaid-view  画出来的 SVG
+         pre.mermaid-src  原始代码（默认隐藏）
+   浮层结构（第一次点「放大」时创建）：
+     .chart-overlay > .chart-overlay-bar / .chart-stage / .chart-hint
+   ===================================================================== */
+
+/* ---------------- 卡片 ---------------- */
+
+.mermaid-card {
+  margin: 18px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--code-bg);
+  overflow: hidden;
+}
+
+.mermaid-head {
+  display: flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 8px 0 12px;
+  background: var(--code-header);
+  border-bottom: 1px solid var(--code-head-border);
+}
+
+.mermaid-label {
+  flex: 1 1 auto;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mermaid-actions {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.mermaid-btn {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mermaid-btn:active {
+  background: var(--copy-active-bg);
+}
+
+.mermaid-btn.is-on {
+  color: var(--accent);
+}
+
+/* 图表区：宽了能横向滚，窄了居中 */
+.mermaid-body {
+  padding: 14px 12px;
+  overflow-x: auto;
+}
+
+.mermaid-view {
+  display: flex;
+  justify-content: center;
+}
+
+.mermaid-view > svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+/* 特别宽的图不再压缩到看不清，改成横向滚动 */
+.mermaid-card.is-wide .mermaid-body {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.mermaid-card.is-wide .mermaid-view {
+  justify-content: flex-start;
+}
+
+.mermaid-card.is-wide .mermaid-view > svg {
+  max-width: none;
+  /* 父级是 flex 容器，不写这行 SVG 会被压回容器宽度，横滚就没内容了 */
+  flex: 0 0 auto;
+}
+
+/* 源码态 */
+.mermaid-src {
+  display: none;
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  background: var(--code-bg);
+  color: var(--code-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre;
+}
+
+.mermaid-src code {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  white-space: pre;
+}
+
+.mermaid-card.is-source .mermaid-view {
+  display: none;
+}
+
+.mermaid-card.is-source .mermaid-src {
+  display: block;
+}
+
+/* 正在渲染时的占位骨架 */
+.mermaid-card.is-loading .mermaid-view {
+  min-height: 110px;
+  align-items: center;
+}
+
+.mermaid-card.is-loading .mermaid-view::after {
+  content: "图表渲染中…";
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+/* 解析失败时的提示（源码会自动展开） */
+.mermaid-error {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--syn-tag);
+  background: rgba(224, 108, 117, 0.08);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+/* ---------------- 全屏浮层 ---------------- */
+
+.chart-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: none;
+  background: rgba(0, 0, 0, 0.42);
+  -webkit-backdrop-filter: blur(5px) saturate(115%);
+  backdrop-filter: blur(5px) saturate(115%);
+}
+
+html[data-theme="light"] .chart-overlay {
+  background: rgba(255, 255, 255, 0.38);
+}
+
+.chart-overlay.is-open {
+  display: block;
+}
+
+body.chart-open {
+  overflow: hidden;
+}
+
+.chart-overlay-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 18px;
+}
+
+.chart-overlay-title {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.chart-close-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--code-bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chart-close-btn:active {
+  background: var(--copy-active-bg);
+}
+
+.chart-stage {
+  position: absolute;
+  top: 54px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+
+/* 半透明的「垫子」：让图有个底，同时还能看见背后模糊的正文 */
+.chart-backdrop {
+  position: absolute;
+  inset: 8px 10px 10px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: rgba(20, 21, 24, 0.55);
+  pointer-events: none;
+}
+
+html[data-theme="light"] .chart-backdrop {
+  background: rgba(255, 255, 255, 0.62);
+}
+
+.chart-transform {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.chart-transform > svg {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+
+.chart-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  pointer-events: none;
+}

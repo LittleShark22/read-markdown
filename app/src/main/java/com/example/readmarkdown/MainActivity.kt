@@ -11,6 +11,7 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.app.AppCompatActivity
@@ -120,6 +121,23 @@ class MainActivity : AppCompatActivity() {
         setUpRecentList()
         setUpThemeSwitch()
         binding.clearRow.setOnClickListener { confirmClearRecents() }
+
+        // 全屏看图时按返回键，先关浮层；没开浮层才走默认的退出逻辑
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    // 先关全屏看图，再关侧边栏，最后才退出
+                    if (renderer.closeChartOverlay()) return
+                    if (binding.drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                        binding.drawerLayout.closeDrawers()
+                        return
+                    }
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        )
 
         // 切换深浅色、旋转屏幕会让界面重建，这里把原来正在看的文档接着加载回来；
         // 真正的冷启动则直接打开最近读过的那个文件，没有记录就显示引导页

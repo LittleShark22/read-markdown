@@ -119,7 +119,9 @@ ORDER BY posts DESC
 LIMIT 20;
 ```
 
-## Mermaid（暂时按代码块显示）
+## Mermaid 图表
+
+代码块标成 `mermaid` 就会画成图；右上角可以在图和源码之间切换，点「放大」能全屏看细节。
 
 ```mermaid
 graph TD

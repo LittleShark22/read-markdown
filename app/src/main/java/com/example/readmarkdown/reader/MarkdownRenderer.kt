@@ -64,6 +64,9 @@ class MarkdownRenderer(
     private var pendingWelcome = false
     private var renderStartedAt = 0L
 
+    /** 全屏看图浮层的开合状态，返回键要据此决定是关浮层还是退出应用。 */
+    private var chartOverlayOpen = false
+
     init {
         webView.settings.apply {
             javaScriptEnabled = true
@@ -88,7 +91,8 @@ class MarkdownRenderer(
                 onOpenSample = onOpenSample,
                 onToc = ::handleToc,
                 onPosition = onPosition,
-                onRestored = onPositionRestored
+                onRestored = onPositionRestored,
+                onOverlay = { chartOverlayOpen = it }
             ),
             BRIDGE_NAME
         )
@@ -233,6 +237,7 @@ class MarkdownRenderer(
     fun showWelcome() {
         if (destroyed) return
         pendingMarkdown = null
+        chartOverlayOpen = false
         if (pageReady) {
             webView.evaluateJavascript("window.showWelcome();", null)
         } else {
@@ -240,11 +245,26 @@ class MarkdownRenderer(
         }
     }
 
+    /** 全屏看图浮层是不是开着。 */
+    fun isChartOverlayOpen(): Boolean = chartOverlayOpen
+
+    /**
+     * 关掉全屏看图浮层。
+     * 返回 true 表示确实关了一个，调用方（返回键）就不要再把 Activity 关掉。
+     */
+    fun closeChartOverlay(): Boolean {
+        if (destroyed || !pageReady || !chartOverlayOpen) return false
+        chartOverlayOpen = false
+        webView.evaluateJavascript("window.closeChartOverlay();", null)
+        return true
+    }
+
     fun destroy() {
         destroyed = true
         pageReady = false
         pendingMarkdown = null
         pendingWelcome = false
+        chartOverlayOpen = false
         runCatching { webView.loadUrl("about:blank") }
         webView.stopLoading()
         webView.destroy()
@@ -292,7 +312,8 @@ class MarkdownRenderer(
         private val onOpenSample: () -> Unit,
         private val onToc: (Toc) -> Unit,
         private val onPosition: (ReadingPosition) -> Unit,
-        private val onRestored: (String, Boolean) -> Unit
+        private val onRestored: (String, Boolean) -> Unit,
+        private val onOverlay: (Boolean) -> Unit
     ) {
 
         private val mainHandler = Handler(Looper.getMainLooper())
@@ -342,6 +363,12 @@ class MarkdownRenderer(
         @JavascriptInterface
         fun onPositionRestored(mode: String, hadPosition: Boolean) {
             mainHandler.post { onRestored(mode, hadPosition) }
+        }
+
+        /** 全屏看图浮层开合：true 打开、false 关闭。 */
+        @JavascriptInterface
+        fun onOverlayOpen(open: Boolean) {
+            mainHandler.post { onOverlay(open) }
         }
 
         private fun parseToc(json: String): Toc {

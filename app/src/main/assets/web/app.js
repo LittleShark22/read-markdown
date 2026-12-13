@@ -137,12 +137,653 @@
     preEl.replaceWith(card);
   }
 
+  /* ------------------------------------------------------------------
+     Mermaid 图表
+
+     流程：decorate() 把 ```mermaid 代码块换成卡片，但先不画；
+     等卡片滚到视口附近，IntersectionObserver 才真正调用 mermaid 渲染。
+     这样大文档里有十几张图也不会一起挤在首屏。
+
+     渲染是异步的，SVG 插进去之后高度会变。如果这张图在视口上方，
+     高度一变整个正文就往下跳，所以渲染完要补偿滚动（diffTop 那段）。
+     ------------------------------------------------------------------ */
+
+  /* 一张卡片的两种状态：图 / 源码，默认图。按钮文字跟着变。 */
+  var MERMAID_LABEL = "MERMAID";
+  var chartSeq = 0;
+  var chartObserver = null;
+  var chartQueue = Promise.resolve();
+
+  /* 深浅两套主题参数：颜色沿用 base.css 的变量值，曲线统一用 basis，看着更顺 */
+  function mermaidConfig(themeName) {
+    var dark = themeName !== "light";
+    return {
+      startOnLoad: false,
+      // strict：不执行脚本、不绑定点击事件，标签内的 HTML 会被清掉
+      securityLevel: "strict",
+      theme: dark ? "dark" : "default",
+      fontFamily: '-apple-system, "Helvetica Neue", "Noto Sans SC", sans-serif',
+      flowchart: { htmlLabels: false, useMaxWidth: false, curve: "basis" },
+      sequence: { useMaxWidth: false },
+      class: { useMaxWidth: false },
+      state: { useMaxWidth: false },
+      er: { useMaxWidth: false },
+      gantt: { useMaxWidth: false },
+      journey: { useMaxWidth: false },
+      pie: { useMaxWidth: false },
+      themeVariables: dark
+        ? {
+            background: "transparent",
+            primaryColor: "#262a35",
+            primaryTextColor: "#e6e6e6",
+            primaryBorderColor: "#4d6bfe",
+            secondaryColor: "#2b303c",
+            tertiaryColor: "#23252b",
+            mainBkg: "#262a35",
+            nodeBorder: "#4d6bfe",
+            clusterBkg: "#23252b",
+            clusterBorder: "#3b4152",
+            lineColor: "#8b90a0",
+            textColor: "#e6e6e6",
+            edgeLabelBackground: "#1b1c1f",
+            // 饼图用一套亮色，默认的深色系在深背景下会糊成一团
+            pie1: "#4d6bfe",
+            pie2: "#61afef",
+            pie3: "#98c379",
+            pie4: "#e5c07b",
+            pie5: "#d19a66",
+            pie6: "#e06c75",
+            pie7: "#c678dd",
+            pie8: "#56b6c2",
+            pie9: "#7f848e",
+            pie10: "#8b9bfa",
+            pie11: "#a3e635",
+            pie12: "#f472b6",
+            // 甘特图：底色压暗，任务条用主色
+            sectionBkgColor: "#23252b",
+            altSectionBkgColor: "#1b1c1f",
+            taskBkgColor: "#4d6bfe",
+            taskTextColor: "#ffffff",
+            taskTextLightColor: "#ffffff",
+            taskTextOutsideColor: "#e6e6e6",
+            activeTaskBkgColor: "#6b82ff",
+            activeTaskBorderColor: "#8b9bfa",
+            doneTaskBkgColor: "#3b4152",
+            doneTaskBorderColor: "#5a6172",
+            critBkgColor: "#e06c75",
+            critBorderColor: "#e06c75",
+            gridColor: "#3b4152"
+          }
+        : {
+            background: "transparent",
+            primaryColor: "#eef1ff",
+            primaryTextColor: "#1b1c1f",
+            primaryBorderColor: "#4d6bfe",
+            secondaryColor: "#e9edf6",
+            tertiaryColor: "#f2f4f8",
+            mainBkg: "#eef1ff",
+            nodeBorder: "#4d6bfe",
+            clusterBkg: "#f2f4f8",
+            clusterBorder: "#d7dce6",
+            lineColor: "#6b7280",
+            textColor: "#1b1c1f",
+            edgeLabelBackground: "#ffffff",
+            pie1: "#4d6bfe",
+            pie2: "#0969da",
+            pie3: "#1a7f37",
+            pie4: "#9a6700",
+            pie5: "#bc4c00",
+            pie6: "#cf222e",
+            pie7: "#8250df",
+            pie8: "#0e7490",
+            pie9: "#57606a",
+            pie10: "#6366f1",
+            pie11: "#65a30d",
+            pie12: "#db2777",
+            sectionBkgColor: "#f2f4f8",
+            altSectionBkgColor: "#ffffff",
+            taskBkgColor: "#4d6bfe",
+            taskTextColor: "#ffffff",
+            activeTaskBkgColor: "#6b82ff",
+            activeTaskBorderColor: "#3f57d6",
+            doneTaskBkgColor: "#d7dce6",
+            doneTaskBorderColor: "#b9c0d0",
+            critBkgColor: "#cf222e",
+            critBorderColor: "#cf222e",
+            gridColor: "#d7dce6"
+          }
+    };
+  }
+
+  function currentThemeName() {
+    return document.documentElement.getAttribute("data-theme") === "light"
+      ? "light"
+      : "dark";
+  }
+
+  var mermaidTheme = null;
+
+  function applyMermaidTheme(themeName) {
+    if (!window.mermaid) return;
+    if (mermaidTheme === themeName) return;
+    try {
+      window.mermaid.initialize(mermaidConfig(themeName));
+      mermaidTheme = themeName;
+    } catch (e) {
+      /* 初始化失败就让后面的渲染自己去报错 */
+    }
+  }
+
+  /* 卡片骨架：标题栏 + 图区 + 源码区，这里不碰 mermaid */
+  function buildMermaidCard(preEl, codeEl) {
+    var raw = codeEl.textContent;
+
+    var card = document.createElement("div");
+    card.className = "mermaid-card is-loading";
+    card.setAttribute("data-state", "pending");
+    card.__source = raw;
+
+    var head = document.createElement("div");
+    head.className = "mermaid-head";
+
+    var label = document.createElement("span");
+    label.className = "mermaid-label";
+    label.textContent = MERMAID_LABEL;
+
+    var actions = document.createElement("div");
+    actions.className = "mermaid-actions";
+
+    var toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "mermaid-btn mermaid-toggle";
+    toggleBtn.textContent = "代码";
+    toggleBtn.addEventListener("click", function () {
+      var toSource = !card.classList.contains("is-source");
+      card.classList.toggle("is-source", toSource);
+      toggleBtn.textContent = toSource ? "图表" : "代码";
+      toggleBtn.classList.toggle("is-on", toSource);
+      // 切回图表时，如果之前没画成功，再给一次机会
+      if (!toSource) requestChartRender(card);
+    });
+
+    var zoomBtn = document.createElement("button");
+    zoomBtn.type = "button";
+    zoomBtn.className = "mermaid-btn mermaid-zoom";
+    zoomBtn.textContent = "放大";
+    zoomBtn.addEventListener("click", function () {
+      openChartOverlay(card);
+    });
+
+    actions.appendChild(toggleBtn);
+    actions.appendChild(zoomBtn);
+    head.appendChild(label);
+    head.appendChild(actions);
+
+    var body = document.createElement("div");
+    body.className = "mermaid-body";
+
+    var view = document.createElement("div");
+    view.className = "mermaid-view";
+
+    var srcPre = document.createElement("pre");
+    srcPre.className = "mermaid-src";
+    var srcCode = document.createElement("code");
+    srcCode.textContent = raw;
+    srcPre.appendChild(srcCode);
+
+    body.appendChild(view);
+    body.appendChild(srcPre);
+
+    card.appendChild(head);
+    card.appendChild(body);
+    preEl.replaceWith(card);
+
+    observeChart(card);
+  }
+
+  /* 懒渲染：视口上下各扩一屏，滚到附近才画 */
+  function observeChart(card) {
+    if (!("IntersectionObserver" in window)) {
+      requestChartRender(card);
+      return;
+    }
+    if (!chartObserver) {
+      chartObserver = new IntersectionObserver(
+        function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            var entry = entries[i];
+            if (!entry.isIntersecting) continue;
+            chartObserver.unobserve(entry.target);
+            requestChartRender(entry.target);
+          }
+        },
+        // 只提前半屏左右预渲染：卡片没画之前只有一块很矮的骨架，
+        // 边距放太大会一次把整篇的图全排上队，懒加载就没意义了
+        { rootMargin: "50% 0px 50% 0px" }
+      );
+    }
+    chartObserver.observe(card);
+  }
+
+  /* 所有渲染串成一条链：mermaid 内部有全局状态，并行画会互相打架 */
+  function requestChartRender(card) {
+    var state = card.getAttribute("data-state");
+    if (state === "rendered" || state === "rendering") return;
+    if (!window.mermaid) {
+      card.classList.remove("is-loading");
+      card.classList.add("is-source");
+      return;
+    }
+    chartQueue = chartQueue
+      .then(function () {
+        return renderChart(card);
+      })
+      .catch(function () {
+        /* 单张失败不能把整条链断掉 */
+      });
+  }
+
+  function renderChart(card) {
+    card.setAttribute("data-state", "rendering");
+    card.classList.add("is-loading");
+    applyMermaidTheme(currentThemeName());
+
+    var view = card.querySelector(".mermaid-view");
+    var topBefore = documentTop(card);
+    var id = "mmd-" + ++chartSeq;
+
+    return window.mermaid
+      .render(id, card.__source)
+      .then(function (result) {
+        var svg = result && result.svg ? result.svg : "";
+        // mermaid 自己做过一轮消毒，这里再用 SVG profile 过一遍，
+        // style 标签要留着，否则节点配色全丢
+        var clean = window.DOMPurify
+          ? window.DOMPurify.sanitize(svg, {
+              USE_PROFILES: { svg: true, svgFilters: true },
+              ADD_TAGS: ["style"],
+              ADD_ATTR: ["style"]
+            })
+          : svg;
+        view.innerHTML = clean;
+        if (result && typeof result.bindFunctions === "function") {
+          try {
+            result.bindFunctions(view);
+          } catch (e) {
+            /* 交互绑定失败不影响看图 */
+          }
+        }
+        // 之前失败过的提示去掉
+        var oldNote = card.querySelector(".mermaid-error");
+        if (oldNote) oldNote.parentElement.removeChild(oldNote);
+        card.classList.remove("is-loading");
+        card.setAttribute("data-state", "rendered");
+        syncWideMode(card, (result && result.diagramType) || "");
+        if (card.classList.contains("is-source")) {
+          // 用户在看源码，画好了也不抢视图
+        }
+      })
+      .catch(function (err) {
+        var message = (err && (err.str || err.message)) || "语法可能有误";
+        // 解析失败时 mermaid 会把自带的「Syntax error」小图标留在 body 里，清掉
+        var strayHost = document.getElementById("d" + id);
+        if (strayHost && strayHost.parentElement) {
+          strayHost.parentElement.removeChild(strayHost);
+        }
+        view.innerHTML = "";
+        var note = document.createElement("div");
+        note.className = "mermaid-error";
+        note.textContent = "这张图渲染失败：" + String(message).split("\n")[0];
+        // 提示放在源码上面：失败时会自动展开源码，放在 view 里就被藏起来了
+        var body = card.querySelector(".mermaid-body");
+        if (body) body.insertBefore(note, body.firstChild);
+        // 失败就把源码摊开，方便对照着改
+        card.classList.remove("is-loading");
+        card.classList.add("is-source");
+        card.setAttribute("data-state", "error");
+        var btn = card.querySelector(".mermaid-toggle");
+        if (btn) {
+          btn.textContent = "图表";
+          btn.classList.add("is-on");
+        }
+      })
+      .then(function () {
+        // 高度变了：图如果在视口上方，把正文拉回原位，避免阅读位置漂移
+        if (!document.body.contains(card)) return; // 文档已经换掉了
+        var delta = documentTop(card) - topBefore;
+        if (delta && topBefore < window.scrollY) {
+          window.scrollBy(0, delta);
+        }
+      });
+  }
+
+  /* 图太宽时改成横向滚动，别硬压到看不清 */
+  function syncWideMode(card, diagramType) {
+    var body = card.querySelector(".mermaid-body");
+    var svg = card.querySelector(".mermaid-view > svg");
+    if (!body || !svg) return;
+    var intrinsic = 0;
+    if (svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width) {
+      intrinsic = svg.viewBox.baseVal.width;
+    } else {
+      var attr = parseFloat(svg.getAttribute("width") || "0");
+      intrinsic = attr || (svg.getBBox ? svg.getBBox().width : 0);
+    }
+    var available = body.clientWidth - 24;
+    // 2.5 倍以内先整体缩进卡片（大多还能看清），再宽就改成横向滚动
+    var wide = intrinsic > available * 2.5;
+    // 甘特图/时间线天生横着排日期，硬缩会把刻度挤成一团，直接给横向滚动。
+    // 10.9.1 的 render() 不一定回传 diagramType，所以再看一眼源码第一行
+    var head = (card.__source || "").replace(/^[\s]+/, "").slice(0, 16).toLowerCase();
+    if (
+      diagramType === "gantt" ||
+      diagramType === "timeline" ||
+      head.indexOf("gantt") === 0 ||
+      head.indexOf("timeline") === 0
+    ) {
+      wide = true;
+    }
+    card.classList.toggle("is-wide", wide);
+    // mermaid 给的是 width="100%"，光靠 max-width:none 还会被压回容器宽度，
+    // 所以要显式写成原始宽度，横向滚动才有内容可滚
+    if (wide) {
+      svg.style.maxWidth = "none";
+      svg.style.width = Math.ceil(intrinsic) + "px";
+    } else {
+      svg.style.maxWidth = "";
+      svg.style.width = "";
+    }
+  }
+
+  /* ---------------- 全屏查看 ---------------- */
+
+  var overlayEl = null;
+  var stageEl = null;
+  var transformEl = null;
+  var viewScale = 1;
+  var viewX = 0;
+  var viewY = 0;
+  var viewMinScale = 1;
+  var pointers = {};
+  var pinchStart = null;
+  var lastTapAt = 0;
+  var lastTapX = 0;
+  var lastTapY = 0;
+
+  function ensureOverlay() {
+    if (overlayEl) return;
+
+    overlayEl = document.createElement("div");
+    overlayEl.className = "chart-overlay";
+    overlayEl.innerHTML =
+      '<div class="chart-overlay-bar">' +
+      '<span class="chart-overlay-title">Mermaid 图表</span>' +
+      '<button type="button" class="chart-close-btn">完成</button>' +
+      "</div>" +
+      '<div class="chart-stage">' +
+      '<div class="chart-backdrop"></div>' +
+      '<div class="chart-transform"></div>' +
+      "</div>" +
+      '<div class="chart-hint">双指缩放 · 拖动查看 · 双击复位</div>';
+    document.body.appendChild(overlayEl);
+
+    stageEl = overlayEl.querySelector(".chart-stage");
+    transformEl = overlayEl.querySelector(".chart-transform");
+    overlayEl
+      .querySelector(".chart-close-btn")
+      .addEventListener("click", closeChartOverlay);
+    overlayEl.addEventListener("click", function (e) {
+      if (e.target === overlayEl) closeChartOverlay();
+    });
+
+    bindChartGestures();
+  }
+
+  function applyViewTransform() {
+    if (!transformEl) return;
+    transformEl.style.transform =
+      "translate(" + viewX + "px," + viewY + "px) scale(" + viewScale + ")";
+  }
+
+  function stageCenter() {
+    var rect = stageEl.getBoundingClientRect();
+    return { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2, rect: rect };
+  }
+
+  /* 以屏幕点 (px,py) 为锚点缩放 */
+  function zoomAt(px, py, nextScale) {
+    var maxScale = 6;
+    var scale = Math.min(maxScale, Math.max(viewMinScale, nextScale));
+    if (scale === viewScale) return;
+    var c = stageCenter();
+    var k = scale / viewScale;
+    viewX = px - c.cx - (px - c.cx - viewX) * k;
+    viewY = py - c.cy - (py - c.cy - viewY) * k;
+    viewScale = scale;
+    clampView();
+    applyViewTransform();
+  }
+
+  /* 别把图拖到完全看不见 */
+  function clampView() {
+    if (!stageEl) return;
+    var rect = stageEl.getBoundingClientRect();
+    var limitX = (rect.width * viewScale) / 2 + rect.width * 0.35;
+    var limitY = (rect.height * viewScale) / 2 + rect.height * 0.35;
+    if (viewX > limitX) viewX = limitX;
+    if (viewX < -limitX) viewX = -limitX;
+    if (viewY > limitY) viewY = limitY;
+    if (viewY < -limitY) viewY = -limitY;
+  }
+
+  function resetView(fit) {
+    viewX = 0;
+    viewY = 0;
+    viewScale = fit || 1;
+    applyViewTransform();
+  }
+
+  function pointerCount() {
+    var n = 0;
+    for (var key in pointers) {
+      if (Object.prototype.hasOwnProperty.call(pointers, key)) n++;
+    }
+    return n;
+  }
+
+  function pointerList() {
+    var list = [];
+    for (var key in pointers) {
+      if (Object.prototype.hasOwnProperty.call(pointers, key)) list.push(pointers[key]);
+    }
+    return list;
+  }
+
+  function pinchInfo() {
+    var list = pointerList();
+    if (list.length < 2) return null;
+    var a = list[0];
+    var b = list[1];
+    var dx = b.x - a.x;
+    var dy = b.y - a.y;
+    return {
+      dist: Math.sqrt(dx * dx + dy * dy) || 1,
+      cx: (a.x + b.x) / 2,
+      cy: (a.y + b.y) / 2,
+      scale: viewScale,
+      x: viewX,
+      y: viewY
+    };
+  }
+
+  function bindChartGestures() {
+    stageEl.addEventListener("pointerdown", function (e) {
+      try {
+        stageEl.setPointerCapture(e.pointerId);
+      } catch (err) {
+        /* 某些 WebView 不支持，忽略 */
+      }
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (pointerCount() === 2) pinchStart = pinchInfo();
+    });
+
+    stageEl.addEventListener("pointermove", function (e) {
+      var p = pointers[e.pointerId];
+      if (!p) return;
+      var dx = e.clientX - p.x;
+      var dy = e.clientY - p.y;
+      p.x = e.clientX;
+      p.y = e.clientY;
+
+      if (pointerCount() === 1) {
+        viewX += dx;
+        viewY += dy;
+        clampView();
+        applyViewTransform();
+      } else if (pointerCount() >= 2 && pinchStart) {
+        var now = pinchInfo();
+        if (!now) return;
+        var k = now.dist / pinchStart.dist;
+        var target = pinchStart.scale * k;
+        var maxScale = 6;
+        target = Math.min(maxScale, Math.max(viewMinScale, target));
+        // 先按起始状态还原，再以两指中点为中心缩放到目标比例
+        var ratio = target / pinchStart.scale;
+        var c = stageCenter();
+        viewX =
+          now.cx - c.cx - (pinchStart.cx - c.cx - pinchStart.x) * ratio;
+        viewY =
+          now.cy - c.cy - (pinchStart.cy - c.cy - pinchStart.y) * ratio;
+        viewScale = target;
+        clampView();
+        applyViewTransform();
+      }
+    });
+
+    function endPointer(e) {
+      if (pointers[e.pointerId]) delete pointers[e.pointerId];
+      if (pointerCount() < 2) pinchStart = null;
+    }
+
+    stageEl.addEventListener("pointerup", function (e) {
+      endPointer(e);
+      // 双击复位 / 放大：只对单指轻点生效
+      if (pointerCount() === 0 && !pinchStart) {
+        var now = Date.now();
+        if (now - lastTapAt < 320) {
+          var dist =
+            Math.abs(e.clientX - lastTapX) + Math.abs(e.clientY - lastTapY);
+          if (dist < 48) {
+            var target = viewScale > viewMinScale * 1.05 ? viewMinScale : viewMinScale * 2.4;
+            zoomAt(e.clientX, e.clientY, target);
+            lastTapAt = 0;
+            return;
+          }
+        }
+        lastTapAt = now;
+        lastTapX = e.clientX;
+        lastTapY = e.clientY;
+      }
+    });
+
+    stageEl.addEventListener("pointercancel", endPointer);
+
+    stageEl.addEventListener(
+      "wheel",
+      function (e) {
+        e.preventDefault();
+        var factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+        zoomAt(e.clientX, e.clientY, viewScale * factor);
+      },
+      { passive: false }
+    );
+
+    // 双指在触屏上还会触发 pinch 手势，交给上面的 pointer 事件处理，这里挡掉
+    stageEl.addEventListener("gesturestart", function (e) {
+      e.preventDefault();
+    });
+  }
+
+  function openChartOverlay(card) {
+    var svg = card.querySelector(".mermaid-view > svg");
+    if (!svg) {
+      // 还没画出来就直接点放大：先让它画
+      requestChartRender(card);
+      return;
+    }
+    ensureOverlay();
+
+    var clone = svg.cloneNode(true);
+    transformEl.innerHTML = "";
+    transformEl.appendChild(clone);
+
+    overlayEl.classList.add("is-open");
+    document.body.classList.add("chart-open");
+
+    // 初始比例：宽图先缩到能完整看到
+    var rect = stageEl.getBoundingClientRect();
+    var vbW = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 0;
+    var vbH = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.height : 0;
+    var fit = 1;
+    if (vbW > 0 && vbH > 0) {
+      // 竖向放不下才缩；横向不够时，只有整体收进来不至于小到看不清（>=0.55）
+      // 才连宽度一起收，否则保持 100% 让用户左右拖——像 1223x127 那种超宽图的
+      // 按宽度缩会变成一条细线，字全糊了
+      fit = Math.min(1, (rect.height - 48) / vbH);
+      if (vbW * fit > rect.width - 48) {
+        var fitW = (rect.width - 48) / vbW;
+        if (fitW >= 0.55) fit = fitW;
+      }
+    }
+    viewMinScale = Math.min(1, fit);
+    resetView(fit);
+
+    if (window.ReaderBridge && window.ReaderBridge.onOverlayOpen) {
+      try {
+        window.ReaderBridge.onOverlayOpen(true);
+      } catch (e) {
+        /* 桥不在就算了 */
+      }
+    }
+  }
+
+  window.closeChartOverlay = function () {
+    if (!overlayEl || !overlayEl.classList.contains("is-open")) return false;
+    overlayEl.classList.remove("is-open");
+    document.body.classList.remove("chart-open");
+    if (window.ReaderBridge && window.ReaderBridge.onOverlayOpen) {
+      try {
+        window.ReaderBridge.onOverlayOpen(false);
+      } catch (e) {
+        /* 桥不在就算了 */
+      }
+    }
+    return true;
+  };
+
+  /* 主题变了要把已经画好的图按新配色重画一遍 */
+  function rerenderCharts() {
+    if (!content) return;
+    var cards = content.querySelectorAll(".mermaid-card[data-state='rendered']");
+    for (var i = 0; i < cards.length; i++) {
+      var card = cards[i];
+      card.setAttribute("data-state", "pending");
+      requestChartRender(card);
+    }
+  }
+
   /* 渲染之后统一做结构增强 */
   function decorate() {
-    // 1. 代码块 → 卡片
+    // 1. 代码块 → 卡片（mermaid 走图表卡片，其它走代码卡片）
     var codes = content.querySelectorAll("pre > code");
     for (var i = 0; i < codes.length; i++) {
-      buildCodeCard(codes[i].parentElement, codes[i]);
+      var codeEl = codes[i];
+      var preEl = codeEl.parentElement;
+      if (languageOf(codeEl) === "mermaid") {
+        buildMermaidCard(preEl, codeEl);
+      } else {
+        buildCodeCard(preEl, codeEl);
+      }
     }
 
     // 2. 表格 → 外面包一层横向滚动容器
@@ -367,13 +1008,27 @@
 
   /* 深浅色：Android 侧切换主题时调用，颜色全部由 base.css 的 CSS 变量接管 */
   window.setTheme = function (name) {
-    document.documentElement.setAttribute("data-theme", name === "light" ? "light" : "dark");
+    var next = name === "light" ? "light" : "dark";
+    var prev = document.documentElement.getAttribute("data-theme");
+    document.documentElement.setAttribute("data-theme", next);
+    // 每次页面加载完 Android 都会调一次，颜色没变就别把图重画一遍
+    if (prev === next) return;
+    if (mermaidTheme && mermaidTheme !== next) {
+      applyMermaidTheme(next);
+      rerenderCharts();
+    }
   };
 
   /* 还没打开过文件时的引导页：把 index.html 里的 <template> 复制进来，接上两个按钮 */
   window.showWelcome = function () {
     var template = document.getElementById("welcome");
     if (!template) return;
+
+    window.closeChartOverlay();
+    if (chartObserver) {
+      chartObserver.disconnect();
+      chartObserver = null;
+    }
 
     // 引导页没有正文，阅读位置和锚点都清掉
     positionEnabled = false;
@@ -413,6 +1068,8 @@
   /* Android 侧调用的入口 */
   window.renderMarkdown = function (markdown, positionJson, exact) {
     var started = performance.now();
+    // 换文档时如果还开着看图浮层，先关掉，别让浮层里留着上一篇的图
+    window.closeChartOverlay();
     // 渲染 + 恢复期间的滚动不是用户操作，先暂停上报
     positionEnabled = false;
     // 每次渲染重置自动识别语言的预算

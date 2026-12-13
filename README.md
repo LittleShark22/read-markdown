@@ -14,20 +14,27 @@
 - **主题**：默认深色，可在侧边栏切换浅色，选择会记住
 - **字号与缩放**：跟随系统字号，也可以双指放大页面
 - **代码块**：语言标签 + 一键复制 + 横向滚动，覆盖 Java / Kotlin / C++ / Python / Shell / SQL / JSON 等几十种语言
+- **Mermaid 图表**：` ```mermaid ` 代码块自动画成流程图/时序图/类图/状态图/饼图/甘特图等；
+  每张图右上角可在「图 / 代码」之间切换，点「放大」进全屏，支持双指缩放、拖动、双击复位，
+  浮层背景是半透明的，能看见背后模糊的正文
 - **排版**：标题、列表、任务清单、引用、表格、分隔线、行内代码、链接
+
 ## 已知限制
 
-- Mermaid 目前按普通代码块显示，图形渲染留待后续
 - 单篇文档上限 4 MB：再大 WebView 的 DOM 会把渲染进程内存吃满，系统会直接杀进程
 - 目录暂不标「当前章节」（留待下一版）
 - 不显示文件的真实路径：系统文件选择器不保证给路径，分区存储之后其它应用创建的文件
   连 MediaStore 都查不到，所以应用不申请存储权限，也不展示 `/storage/...`
+- 图表按需渲染：卡片滚到视口附近才画，一次只画一张，超大文档里图多的位置滚过去会短暂看到「渲染中」
 
 ## 技术栈
 
 Kotlin + AppCompat + Material + DrawerLayout + ViewBinding。
-渲染层是 WebView 里的离线网页（marked + highlight.js + DOMPurify，全部打包在 `assets/web`），
+渲染层是 WebView 里的离线网页（marked + highlight.js + DOMPurify + mermaid，全部打包在 `assets/web`），
 这样排版和代码高亮都能用 CSS 精细控制，不必自己写 span 拼装逻辑。
+
+Mermaid 用的是 10.9.1 的 UMD 单文件（`assets/web/vendor/mermaid.min.js`，约 3.3 MB）。
+换成 11/12 的 ESM 版本在 `file://` 下会被 CORS 拦住（origin 是 null），所以停在 10.x。
 
 ## 构建
 
@@ -57,6 +64,6 @@ app/src/main/
 │  └─ ui/                      最近列表适配器、时间/大小格式化
 ├─ assets/web/                 HTML/CSS/JS 渲染层
 │  ├─ vendor/                  marked、highlight.js、DOMPurify（本地，离线可用）
-│  └─ css/                     按文本块类型拆分的样式
+│  └─ css/                     按文本块类型拆分的样式（mermaid.css 是图表卡片与全屏浮层）
 └─ res/                        布局、颜色（values/night 分深浅）、字符串
 ```
