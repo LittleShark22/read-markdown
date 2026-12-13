@@ -9,7 +9,6 @@
     <!-- 品牌色（两种模式下相同） -->
     <color name="brand_blue">#FF4D6BFE</color>
     <color name="brand_blue_dark">#FF3B55D9</color>
-    <color name="code_green">#FF2E7D32</color>
 
     <!-- 阅读器配色（与 assets/web/css/base.css 里的变量保持一致） -->
     <color name="reader_bg">#FFFFFFFF</color>

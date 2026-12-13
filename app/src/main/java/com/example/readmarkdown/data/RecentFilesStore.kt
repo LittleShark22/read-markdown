@@ -8,14 +8,12 @@ import org.json.JSONObject
  * 最近打开过的一个文件。
  * 只存地址（content:// URI）和界面要显示的信息，不存文件内容。
  *
- * @param path      解析出来的真实路径，拿不到时为 null
  * @param openCount 用本应用打开过多少次
  * @param position  上次读到的位置，没读过时为 null
  */
 data class RecentFile(
     val uri: String,
     val name: String,
-    val path: String?,
     val openedAt: Long,
     val openCount: Int,
     val position: ReadingPosition? = null
@@ -57,7 +55,6 @@ class RecentFilesStore(context: Context) {
                 RecentFile(
                     uri = uri,
                     name = item.optString(KEY_NAME),
-                    path = item.optString(KEY_PATH).takeIf { it.isNotEmpty() },
                     openedAt = item.optLong(KEY_TIME),
                     openCount = item.optInt(KEY_COUNT, 1),
                     position = ReadingPosition.fromJson(item.optJSONObject(KEY_POSITION))
@@ -69,26 +66,18 @@ class RecentFilesStore(context: Context) {
     fun find(uri: String): RecentFile? = all().firstOrNull { it.uri == uri }
 
     /**
-     * 新打开（或重新打开）的文件放到最前面，同一个文件只保留一条，打开次数累加。
-     *
-     * 同一个文件可能从不同入口打开（下载、文档、媒体库各给一个 content:// URI），
-     * 按真实路径认作同一份文件，共用一条记录和同一个阅读位置。
+     * 新打开（或重新打开）的文件放到最前面，同一个地址只保留一条，打开次数累加。
      */
-    fun add(uri: String, name: String, path: String?) {
+    fun add(uri: String, name: String) {
         val existing = all()
         val previous = existing.firstOrNull { it.uri == uri }
-        val samePath =
-            if (path != null) existing.firstOrNull { it.uri != uri && it.path == path } else null
-
-        val mergedUris = listOfNotNull(uri, samePath?.uri).toSet()
-        val others = existing.filterNot { it.uri in mergedUris }
+        val others = existing.filterNot { it.uri == uri }
         val entry = RecentFile(
             uri = uri,
-            name = name.ifBlank { previous?.name ?: samePath?.name.orEmpty() },
-            path = path ?: previous?.path ?: samePath?.path,
+            name = name.ifBlank { previous?.name.orEmpty() },
             openedAt = System.currentTimeMillis(),
-            openCount = (previous?.openCount ?: samePath?.openCount ?: 0) + 1,
-            position = previous?.position ?: samePath?.position
+            openCount = (previous?.openCount ?: 0) + 1,
+            position = previous?.position
         )
         save((listOf(entry) + others).take(MAX_ITEMS))
     }
@@ -98,15 +87,6 @@ class RecentFilesStore(context: Context) {
         val current = all()
         if (current.none { it.uri == uri }) return
         save(current.map { if (it.uri == uri) it.copy(position = position) else it })
-    }
-
-    /** 补记路径：早先的条目只存了地址，解析出路径后再写回来。 */
-    fun setPath(uri: String, path: String?) {
-        if (path.isNullOrEmpty()) return
-        val current = all()
-        // 路径没变就不写盘：这个方法在每次打开文件后都会调一次
-        if (current.none { it.uri == uri && it.path != path }) return
-        save(current.map { if (it.uri == uri) it.copy(path = path) else it })
     }
 
     fun remove(uri: String) {
@@ -119,13 +99,6 @@ class RecentFilesStore(context: Context) {
         prefs.edit().remove(KEY_FILES).apply()
     }
 
-    /** 把已缓存的路径清掉，下次刷新时重新解析（拿到存储权限后用）。 */
-    fun clearPaths() {
-        val current = all()
-        if (current.none { !it.path.isNullOrEmpty() }) return
-        save(current.map { it.copy(path = null) })
-    }
-
     private fun save(list: List<RecentFile>) {
         cached = list
         val array = JSONArray()
@@ -134,7 +107,6 @@ class RecentFilesStore(context: Context) {
                 JSONObject().apply {
                     put(KEY_URI, file.uri)
                     put(KEY_NAME, file.name)
-                    put(KEY_PATH, file.path.orEmpty())
                     put(KEY_TIME, file.openedAt)
                     put(KEY_COUNT, file.openCount)
                     file.position?.let { put(KEY_POSITION, it.toJson()) }
@@ -149,7 +121,6 @@ class RecentFilesStore(context: Context) {
         const val KEY_FILES = "list"
         const val KEY_URI = "uri"
         const val KEY_NAME = "name"
-        const val KEY_PATH = "path"
         const val KEY_TIME = "openedAt"
         const val KEY_COUNT = "openCount"
         const val KEY_POSITION = "position"

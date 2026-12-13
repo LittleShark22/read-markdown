@@ -1,7 +1,5 @@
 package com.example.readmarkdown
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -18,14 +16,12 @@ import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.GravityCompat
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.readmarkdown.data.DocumentInfo
 import com.example.readmarkdown.data.DocumentResolver
 import com.example.readmarkdown.data.RecentFile
 import com.example.readmarkdown.data.RecentFilesStore
 import com.example.readmarkdown.data.ReadingPosition
-import com.example.readmarkdown.data.StorageAccess
 import com.example.readmarkdown.data.ThemePrefs
 import com.example.readmarkdown.databinding.ActivityMainBinding
 import com.example.readmarkdown.databinding.DialogFileDetailsBinding
@@ -37,7 +33,6 @@ import com.example.readmarkdown.ui.RecentAdapter
 import com.example.readmarkdown.ui.TocAdapter
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
-import java.io.File
 import java.io.IOException
 
 class MainActivity : AppCompatActivity() {
@@ -48,21 +43,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var recentAdapter: RecentAdapter
     private lateinit var resolver: DocumentResolver
 
-    /** 正在后台给老条目补路径，避免重复起线程 */
-    private var resolvingPaths = false
-
-    /** 上次看到的路径权限状态，用来判断用户是不是刚从系统设置里开启回来 */
-    private var hadPathPermission = false
-
     /** 当前正在看的文件；null 表示看的是内置示例 */
     private var currentUri: String? = null
     private var currentTitle: String? = null
 
     /** 当前显示的是不是内置示例文档（示例没有文件地址，不能靠 URI 判断） */
     private var currentIsSample = false
-
-    /** 当前文档的真实路径（拿得到时），URI 失效后用它兜底读取 */
-    private var currentPath: String? = null
 
     /** 当前文档的目录，以及"目录是否已经算好"（渲染是异步的） */
     private var currentToc: Toc = Toc.EMPTY
@@ -90,16 +76,6 @@ class MainActivity : AppCompatActivity() {
     private val pickDocument =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) loadUri(uri, knownName = null, fromRecent = false)
-        }
-
-    /** Android 10 及以下申请 READ_EXTERNAL_STORAGE 用 */
-    private val legacyPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) {
-                recentStore.clearPaths()
-                refreshRecents()
-            }
-            updatePermRow()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -143,7 +119,6 @@ class MainActivity : AppCompatActivity() {
         setUpDrawer()
         setUpRecentList()
         setUpThemeSwitch()
-        setUpPermRow()
         binding.clearRow.setOnClickListener { confirmClearRecents() }
 
         // 切换深浅色、旋转屏幕会让界面重建，这里把原来正在看的文档接着加载回来；
@@ -171,8 +146,6 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // 回到前台再恢复页面里的定时器和渲染，省电、也能让切后台的页面及时冻结
         renderer.resume()
-        // 用户可能刚从系统设置里打开「所有文件访问」回来
-        onPathPermissionMaybeChanged()
         // 文件可能在别的应用里被改过：只在元数据变了的时候提示
         checkForExternalChange()
     }
@@ -256,32 +229,6 @@ class MainActivity : AppCompatActivity() {
         recentAdapter.submit(files)
         binding.recentEmpty.visibility = if (files.isEmpty()) View.VISIBLE else View.GONE
         binding.clearRow.visibility = if (files.isEmpty()) View.GONE else View.VISIBLE
-        backfillPaths(files)
-    }
-
-    /**
-     * 早先的记录只存了地址。这里在后台把路径补上，补完刷新一次列表。
-     * 解析不出来的（第三方 provider）就一直是「位置未知」，不会再反复重试。
-     */
-    private fun backfillPaths(files: List<RecentFile>) {
-        val missing = files.filter { it.path.isNullOrEmpty() }
-        if (missing.isEmpty() || resolvingPaths) return
-
-        resolvingPaths = true
-        Thread {
-            var changed = false
-            missing.forEach { file ->
-                val path = runCatching { resolver.resolve(Uri.parse(file.uri)).path }.getOrNull()
-                if (!path.isNullOrEmpty()) {
-                    recentStore.setPath(file.uri, path)
-                    changed = true
-                }
-            }
-            runOnUiThread {
-                resolvingPaths = false
-                if (changed && !isFinishing && !isDestroyed) refreshRecents()
-            }
-        }.start()
     }
 
     private fun openRecent(file: RecentFile) {
@@ -290,8 +237,7 @@ class MainActivity : AppCompatActivity() {
             Uri.parse(file.uri),
             knownName = file.name,
             fromRecent = true,
-            position = file.position,
-            knownPath = file.path
+            position = file.position
         )
     }
 
@@ -302,70 +248,6 @@ class MainActivity : AppCompatActivity() {
             ThemePrefs.setDark(this, isChecked)
         }
         binding.themeRow.setOnClickListener { binding.themeSwitch.toggle() }
-    }
-
-    // ---------------------------------------------------------------- 真实路径权限
-
-    private fun setUpPermRow() {
-        hadPathPermission = StorageAccess.isGranted(this)
-        updatePermRow()
-        binding.permRow.setOnClickListener { requestPathPermission() }
-    }
-
-    private fun updatePermRow() {
-        val granted = StorageAccess.isGranted(this)
-        binding.permState.text = getString(if (granted) R.string.perm_path_on else R.string.perm_path_off)
-        binding.permState.setTextColor(
-            ContextCompat.getColor(
-                this,
-                if (granted) R.color.code_green else R.color.reader_text_secondary
-            )
-        )
-    }
-
-    /** 用户从系统设置回来时，如果刚把权限打开，就把已有记录里的路径重新解析一遍。 */
-    private fun onPathPermissionMaybeChanged() {
-        val granted = StorageAccess.isGranted(this)
-        updatePermRow()
-        if (granted && !hadPathPermission) {
-            recentStore.clearPaths()
-            refreshRecents()
-        }
-        hadPathPermission = granted
-    }
-
-    private fun requestPathPermission() {
-        if (StorageAccess.isGranted(this)) {
-            Toast.makeText(this, R.string.perm_granted, Toast.LENGTH_SHORT).show()
-            return
-        }
-        val legacy = StorageAccess.legacyPermission()
-        if (legacy != null) {
-            // Android 10 及以下：普通运行时权限
-            legacyPermission.launch(legacy)
-            return
-        }
-        if (StorageAccess.openSettings(this)) {
-            Toast.makeText(this, R.string.perm_opened_settings, Toast.LENGTH_LONG).show()
-        } else {
-            Toast.makeText(this, R.string.perm_hint_later, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    /**
-     * 打开的文件如果拿不到路径，且权限还没给，就问一次要不要去开。
-     * 只问一次，避免每次打开下载的文件都弹窗。
-     */
-    private fun maybeAskForPathPermission(path: String?) {
-        if (!path.isNullOrEmpty() || StorageAccess.isGranted(this)) return
-        if (ThemePrefs.hasAskedPathPermission(this)) return
-        ThemePrefs.markAskedPathPermission(this)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.perm_hint_title)
-            .setMessage(R.string.perm_hint_message)
-            .setPositiveButton(R.string.perm_hint_go) { _, _ -> requestPathPermission() }
-            .setNegativeButton(R.string.perm_hint_later, null)
-            .show()
     }
 
     private fun confirmClearRecents() {
@@ -392,15 +274,13 @@ class MainActivity : AppCompatActivity() {
             knownName = recent.name,
             fromRecent = true,
             countAsOpen = false,
-            position = recent.position,
-            knownPath = recent.path
+            position = recent.position
         )
     }
 
     private fun showWelcome() {
         currentUri = null
         currentTitle = null
-        currentPath = null
         currentIsSample = false
         currentToc = Toc.EMPTY
         tocReady = false
@@ -446,15 +326,14 @@ class MainActivity : AppCompatActivity() {
         knownName: String?,
         fromRecent: Boolean,
         countAsOpen: Boolean = true,
-        position: ReadingPosition? = null,
-        knownPath: String? = null
+        position: ReadingPosition? = null
     ) {
         // 换成另一篇文件时不会走 onPause，得手动把当前这篇的位置落盘，
         // 否则切回来还是上次退出应用时记下的老位置
         val switching = currentUri != null && currentUri != uri.toString()
         if (switching) {
             flushPosition {
-                loadUriBlocking(uri, knownName, fromRecent, countAsOpen, position, knownPath)
+                loadUriBlocking(uri, knownName, fromRecent, countAsOpen, position)
             }
             return
         }
@@ -467,13 +346,12 @@ class MainActivity : AppCompatActivity() {
                     knownName,
                     fromRecent,
                     countAsOpen,
-                    live?.withStamp(stamp?.sizeBytes, stamp?.modified) ?: position,
-                    knownPath
+                    live?.withStamp(stamp?.sizeBytes, stamp?.modified) ?: position
                 )
             }
             return
         }
-        loadUriBlocking(uri, knownName, fromRecent, countAsOpen, position, knownPath)
+        loadUriBlocking(uri, knownName, fromRecent, countAsOpen, position)
     }
 
     private fun loadUriBlocking(
@@ -481,36 +359,26 @@ class MainActivity : AppCompatActivity() {
         knownName: String?,
         fromRecent: Boolean,
         countAsOpen: Boolean,
-        position: ReadingPosition?,
-        knownPath: String?
+        position: ReadingPosition?
     ) {
         Thread {
             val info = runCatching { resolver.resolve(uri) }.getOrNull()
             val result = runCatching {
-                val text = readDocument(uri, info?.path ?: knownPath ?: currentPath)
-                    ?: throw IOException(uri.toString())
+                val text = readDocument(uri) ?: throw IOException(uri.toString())
                 Document(
                     title = knownName ?: info?.name ?: fallbackName(uri),
-                    content = stripBom(text),
-                    path = info?.path ?: knownPath
+                    content = stripBom(text)
                 )
             }
 
-            // 调用方没指定位置时，按 URI、再按真实路径找这条记录里存过的位置。
-            // 同一个文件可能从下载、文档、媒体库等不同入口打开，位置要共用一份
-            val targetPosition = position ?: result.getOrNull()?.let { document ->
-                recentStore.find(uri.toString())?.position
-                    ?: document.path?.let { path ->
-                        recentStore.all().firstOrNull { it.path == path }?.position
-                    }
-            }
+            // 调用方没指定位置时，用这条记录里存过的位置
+            val targetPosition = position ?: recentStore.find(uri.toString())?.position
 
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 result.onSuccess { document ->
                     // 太大的文档先拦下来：硬渲染会把 WebView 渲染进程撑爆
                     val bytes = info?.sizeBytes
-                        ?: document.path?.let { runCatching { File(it).length() }.getOrNull() }
                         // 兜底按真实字节数算：中文一个字三字节，用 length 会低估，上限就形同虚设
                         ?: document.content.toByteArray(Charsets.UTF_8).size.toLong()
                     if (bytes > maxRenderBytes) {
@@ -519,9 +387,8 @@ class MainActivity : AppCompatActivity() {
                     }
                     currentUri = uri.toString()
                     currentTitle = document.title
-                    currentPath = document.path
                     currentIsSample = false
-                    loadedStamp = stampOf(info, document.path)
+                    loadedStamp = stampOf(info)
                     updateBar?.dismiss()
                     // 文件自上次保存位置以来没变过，比例才可信；变过就只能靠标题找回去
                     val exact = targetPosition != null && targetPosition.matchesStamp(
@@ -529,9 +396,8 @@ class MainActivity : AppCompatActivity() {
                         loadedStamp?.modified
                     )
                     render(document.title, document.content, targetPosition, exact)
-                    if (countAsOpen) rememberRecent(uri, document.title, document.path)
+                    if (countAsOpen) rememberRecent(uri, document.title)
                     takePersistablePermission(uri)
-                    maybeAskForPathPermission(document.path)
                 }.onFailure { error ->
                     if (fromRecent) showMissingDialog(uri) else showError(error)
                 }
@@ -592,23 +458,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * 读取文档内容：先走 SAF。
-     * 文件被别的程序整体替换后，原来拿到的 document uri 会失效（系统里就没有这个文档了），
-     * 这时如果知道真实路径、并且有「所有文件访问」权限，就直读文件兜底。
-     */
-    private fun readDocument(uri: Uri, path: String?): String? {
-        runCatching {
-            contentResolver.openInputStream(uri)?.use { stream ->
-                return stream.bufferedReader().use { it.readText() }
-            }
+    /** 读取文档内容。地址是 SAF 给的，读不出来就是文件被移走/删掉了，交给调用方处理。 */
+    private fun readDocument(uri: Uri): String? = runCatching {
+        contentResolver.openInputStream(uri)?.use { stream ->
+            stream.bufferedReader().use { it.readText() }
         }
-        if (path != null && StorageAccess.isGranted(this)) {
-            Log.w(TAG, "URI 已失效，改用路径直读：$path")
-            return runCatching { File(path).readText() }.getOrNull()
-        }
-        return null
-    }
+    }.getOrNull()
 
     // ---------------------------------------------------------------- 目录
 
@@ -689,8 +544,7 @@ class MainActivity : AppCompatActivity() {
                 // 刷新失败不代表文件没了（可能只是暂时读不到），所以不要走"移除记录"那套提示
                 fromRecent = false,
                 countAsOpen = false,
-                position = position,
-                knownPath = currentPath
+                position = position
             )
         }
     }
@@ -705,8 +559,7 @@ class MainActivity : AppCompatActivity() {
         lastStampCheckAt = now
         Thread {
             val info = runCatching { resolver.resolve(Uri.parse(uri)) }.getOrNull()
-            // URI 失效（文件被外部程序整体替换过）时，退化成直接看文件本身
-            val now = stampOf(info, currentPath) ?: return@Thread
+            val now = stampOf(info) ?: return@Thread
             val changed = now.modified != stamp.modified ||
                 (now.sizeBytes != null && stamp.sizeBytes != null && now.sizeBytes != stamp.sizeBytes)
             if (changed) {
@@ -718,12 +571,9 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    /** 拿到文件的时间戳/大小：优先用 SAF 的元数据，拿不到就 stat 真实路径。 */
-    private fun stampOf(info: DocumentInfo?, path: String?): FileStamp? {
-        if (info != null) return FileStamp(info.sizeBytes, info.lastModified)
-        val file = path?.let { File(it) } ?: return null
-        return if (file.canRead()) FileStamp(file.length(), file.lastModified()) else null
-    }
+    /** 文件的时间戳/大小，全部来自 SAF 的元数据。 */
+    private fun stampOf(info: DocumentInfo?): FileStamp? =
+        info?.let { FileStamp(it.sizeBytes, it.lastModified) }
 
     private fun showFileUpdatedBar() {
         if (updateBar?.isShown == true) return
@@ -745,8 +595,8 @@ class MainActivity : AppCompatActivity() {
         if (currentUri == null && currentTitle == null) showWelcome()
     }
 
-    private fun rememberRecent(uri: Uri, name: String, path: String?) {
-        recentStore.add(uri.toString(), name, path)
+    private fun rememberRecent(uri: Uri, name: String) {
+        recentStore.add(uri.toString(), name)
         refreshRecents()
     }
 
@@ -869,12 +719,8 @@ class MainActivity : AppCompatActivity() {
     private fun showDetailsDialog(file: RecentFile, info: DocumentInfo?, readable: Boolean) {
         val dialogBinding = DialogFileDetailsBinding.inflate(layoutInflater)
         val uri = Uri.parse(file.uri)
-        val path = info?.path ?: file.path
 
         dialogBinding.detailName.text = file.name
-        dialogBinding.detailPath.text = path
-            ?: Formats.sourceLabel(file.uri)?.let { getString(R.string.details_path_from_source, getString(it)) }
-            ?: getString(R.string.details_path_unknown)
         dialogBinding.detailSize.text = Formats.size(info?.sizeBytes)
         dialogBinding.detailModified.text = Formats.dateTime(info?.lastModified ?: 0L)
         dialogBinding.detailOpened.text = Formats.dateTime(file.openedAt)
@@ -891,19 +737,10 @@ class MainActivity : AppCompatActivity() {
                 forgetRecent(uri)
                 Toast.makeText(this, R.string.record_removed, Toast.LENGTH_SHORT).show()
             }
-        if (path != null) {
-            builder.setNeutralButton(R.string.details_copy_path) { _, _ -> copyPath(path) }
-        }
         builder.show()
     }
 
-    private fun copyPath(path: String) {
-        val clipboard = getSystemService(ClipboardManager::class.java)
-        clipboard?.setPrimaryClip(ClipData.newPlainText(getString(R.string.details_path), path))
-        Toast.makeText(this, R.string.path_copied, Toast.LENGTH_SHORT).show()
-    }
-
-    private data class Document(val title: String, val content: String, val path: String?)
+    private data class Document(val title: String, val content: String)
 
     private companion object {
         const val TAG = "MainActivity"

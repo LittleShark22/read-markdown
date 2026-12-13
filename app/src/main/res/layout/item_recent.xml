@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  侧边栏「最近打开」里的一行：文件名 / 所在文件夹 / 打开时间，右侧一个详情按钮。
-  文件名的省略方式保持默认（尾部省略），文件夹用 middle：路径中间被省略，首尾都留着，
-  一眼能看出同名文件分别在哪。
+  侧边栏「最近打开」里的一行：文件名 / 打开时间，右侧一个详情按钮。
+  文件名太长时尾部省略；想看完整信息点右边的 ⓘ。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -31,16 +30,6 @@
             android:maxLines="1"
             android:textColor="@color/reader_text"
             android:textSize="15sp" />
-
-        <TextView
-            android:id="@+id/item_path"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="middle"
-            android:maxLines="1"
-            android:textColor="@color/reader_text_secondary"
-            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/item_time"
