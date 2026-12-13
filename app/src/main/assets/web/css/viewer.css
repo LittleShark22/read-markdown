@@ -16,13 +16,11 @@
   inset: 0;
   z-index: 50;
   display: none;
-  background: rgba(0, 0, 0, 0.42);
-  -webkit-backdrop-filter: blur(5px) saturate(115%);
-  backdrop-filter: blur(5px) saturate(115%);
-}
-
-html[data-theme="light"] .viewer-overlay {
-  background: rgba(255, 255, 255, 0.38);
+  /* 和顶栏用同一套材质（css/chrome.css 里的 --chrome-*）：
+     打开时看到的就是「顶栏那层玻璃铺满整屏」，不会出现深浅突变 */
+  background: var(--chrome-bg);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
 }
 
 /* 摆位阶段：参与排版但不显示。这样量尺寸、转方向、算缩放都做完之后，
@@ -34,8 +32,15 @@ html[data-theme="light"] .viewer-overlay {
 
 .viewer-overlay.is-open {
   display: block;
-  /* 轻微淡入，遮掉第一帧里 backdrop-filter 还没合成完的那一点跳变 */
-  animation: viewer-fade-in 130ms ease-out both;
+  /* 只做不透明度过渡：材质本身没变，所以看起来就是同一块玻璃在淡入 */
+  animation: viewer-fade-in 140ms ease-out both;
+}
+
+/* 关闭：先淡出，动画结束后再由 JS 收起（别一帧就没了） */
+.viewer-overlay.is-closing {
+  display: block;
+  pointer-events: none;
+  animation: viewer-fade-out 120ms ease-in both;
 }
 
 @keyframes viewer-fade-in {
@@ -48,6 +53,16 @@ html[data-theme="light"] .viewer-overlay {
   }
 }
 
+@keyframes viewer-fade-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
 body.viewer-open {
   overflow: hidden;
 }
@@ -57,7 +72,6 @@ body.viewer-open {
   top: 0;
   left: 0;
   right: 0;
-  height: 54px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -104,7 +118,7 @@ body.viewer-open {
 
 .viewer-stage {
   position: absolute;
-  top: 54px;
+  /* top 高度由 chrome.css 按 --app-bar 给，这里不再写死 */
   left: 0;
   right: 0;
   bottom: 0;
@@ -118,12 +132,13 @@ body.viewer-open {
   inset: 8px 10px 10px;
   border-radius: 16px;
   border: 1px solid var(--border);
-  background: rgba(20, 21, 24, 0.55);
+  /* 外面那层遮罩本身已经是毛玻璃了，这里只要一点点底，别把内容压黑 */
+  background: rgba(15, 16, 19, 0.42);
   pointer-events: none;
 }
 
 html[data-theme="light"] .viewer-backdrop {
-  background: rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.5);
 }
 
 .viewer-pan {

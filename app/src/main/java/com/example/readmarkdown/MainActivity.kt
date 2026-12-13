@@ -11,6 +11,7 @@ import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -133,8 +134,9 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 }
-                // 全屏看图/看代码时把工具栏收起来，把整块屏幕让出来
-                binding.toolbar.visibility = if (open) View.GONE else View.VISIBLE
+                // 全屏看图/看代码时把工具栏收起来，把整块屏幕让出来。
+                // 用淡入淡出而不是直接 GONE：网页那层毛玻璃是渐变的，工具栏硬切会显得图标凭空消失。
+                fadeToolbarInOut(!open)
             }
         )
         renderer.setNightMode(ThemePrefs.isDark(this))
@@ -788,6 +790,39 @@ class MainActivity : AppCompatActivity() {
 
     private data class Document(val title: String, val content: String)
 
+    /**
+     * 工具栏淡出 / 淡入。
+     *
+     * 用 visibility=GONE 硬切的话，打开全屏时标题和两个图标会「凭空消失」，
+     * 和网页那层渐渐变浓的毛玻璃对不上。这里让它和遮罩用同样的时长一起变淡；
+     * 淡出结束才设 INVISIBLE，避免一个透明的工具栏继续吃掉顶部的点击。
+     */
+    /** show = true 淡入工具栏，false 淡出 */
+    private fun fadeToolbarInOut(show: Boolean) {
+        val toolbar = binding.toolbar
+        toolbar.animate().cancel()
+        if (show) {
+            toolbar.visibility = View.VISIBLE
+            toolbar.alpha = 0f
+            toolbar.animate()
+                .alpha(1f)
+                .setDuration(TOOLBAR_FADE_MS)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        } else {
+            toolbar.animate()
+                .alpha(0f)
+                .setDuration(TOOLBAR_FADE_MS)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction {
+                    if (!isFinishing && !isDestroyed && toolbar.alpha == 0f) {
+                        toolbar.visibility = View.INVISIBLE
+                    }
+                }
+                .start()
+        }
+    }
+
     private companion object {
         const val TAG = "MainActivity"
         const val KEY_URI = "state_uri"
@@ -800,6 +835,9 @@ class MainActivity : AppCompatActivity() {
 
         /** 同一次回到前台可能连走几轮 onStart/onResume，元数据检查 1 秒内只做一次 */
         const val STAMP_CHECK_INTERVAL_MS = 1000L
+
+        /** 工具栏淡入淡出时长，跟网页遮罩的 transition 对齐（140ms） */
+        const val TOOLBAR_FADE_MS = 140L
 
         val OPEN_MIME_TYPES = arrayOf("text/*", "application/octet-stream")
     }

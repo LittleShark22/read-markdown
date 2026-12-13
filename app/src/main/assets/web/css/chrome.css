@@ -34,19 +34,19 @@ html[data-theme="light"] {
   -webkit-backdrop-filter: var(--chrome-blur);
   backdrop-filter: var(--chrome-blur);
   border-bottom: 1px solid var(--chrome-border);
+  /* 开查看器时和整屏遮罩做交叉淡入淡出：两边材质一样，加起来始终是一层，
+     不会出现「顶栏 0.62 + 遮罩 0.62 = 0.86」那种顶部更黑的边界 */
+  transition: opacity 140ms ease-out;
 }
 
-/* 查看器自带顶栏，别叠两层 */
 body.viewer-open .app-bar {
-  display: none;
+  opacity: 0;
 }
 
-/* 查看器顶栏：和工具栏同款底色 + 模糊 + 下边线，高度也一起对齐 */
+/* 查看器顶栏：底色和模糊由整屏遮罩负责（同一块材质，不再叠第二层），
+   这里只留下边线，位置和阅读时那条完全对齐 */
 .viewer-bar {
   height: var(--app-bar, 56px);
-  background: var(--chrome-bg);
-  -webkit-backdrop-filter: var(--chrome-blur);
-  backdrop-filter: var(--chrome-blur);
   border-bottom: 1px solid var(--chrome-border);
 }
 

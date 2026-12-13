@@ -613,6 +613,7 @@
   var viewRotated = false;  // true = 横屏样式（内容顺时针 90°）
   var natW = 1;             // 内容未旋转时的尺寸（CSS px）
   var natH = 1;
+  var closeTimer = null;    // 关闭动画结束后的收尾定时器
 
   var pointers = {};
   var pinchStart = null;
@@ -807,7 +808,13 @@
     // 量尺寸、转方向、算比例全在「没露脸」的时候做完，最后才切到 is-open。
     // 之前是先 is-open 再 applyRotation，中间那一帧会被画出来，
     // 看起来就是「先竖屏闪一下再转成横屏」。
+    // 上一次关闭的淡出还没收尾就又被打开了：先取消收尾，别让它把浮层收掉
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
     overlayEl.classList.remove("is-open");
+    overlayEl.classList.remove("is-closing");
     overlayEl.classList.add("is-measuring");
     document.body.classList.add("viewer-open");
 
@@ -997,21 +1004,51 @@
     }
   }
 
-  window.closeViewer = function () {
-    if (!overlayEl) return false;
-    var wasOpen = overlayEl.classList.contains("is-open");
-    // 摆位途中被打断（比如刚好换了文档）也要收拾干净
-    if (!wasOpen && !overlayEl.classList.contains("is-measuring")) return false;
+  function prefersReducedMotion() {
+    return (
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }
+
+  /* 淡出结束后才真正收起来：去掉类、恢复滚动、把克隆的内容清掉 */
+  function finishClose() {
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    if (!overlayEl) return;
+    overlayEl.classList.remove("is-closing");
     overlayEl.classList.remove("is-open");
     overlayEl.classList.remove("is-measuring");
     document.body.classList.remove("viewer-open");
     if (contentEl) contentEl.innerHTML = "";
+  }
+
+  window.closeViewer = function () {
+    if (!overlayEl) return false;
+    var wasOpen = overlayEl.classList.contains("is-open");
+    var wasClosing = overlayEl.classList.contains("is-closing");
+    // 摆位途中被打断（比如刚好换了文档）也要收拾干净
+    if (!wasOpen && !wasClosing && !overlayEl.classList.contains("is-measuring")) {
+      return false;
+    }
+    // 工具栏要和遮罩一起淡回来，所以这一条立刻发；DOM 收尾等动画结束
     if (wasOpen && window.ReaderBridge && window.ReaderBridge.onOverlayOpen) {
       try {
         window.ReaderBridge.onOverlayOpen(false);
       } catch (e) {
         /* 桥不在就算了 */
       }
+    }
+    overlayEl.classList.remove("is-open");
+    overlayEl.classList.remove("is-measuring");
+    if (wasOpen && !prefersReducedMotion()) {
+      overlayEl.classList.add("is-closing");
+      if (closeTimer) clearTimeout(closeTimer);
+      closeTimer = setTimeout(finishClose, 130);
+    } else {
+      finishClose();
     }
     return true;
   };
