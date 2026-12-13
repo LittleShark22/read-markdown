@@ -1,27 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  界面布局：上下两块。
-  ① MaterialToolbar：顶部标题栏（显示应用名 + 当前文件名）
-  ② NestedScrollView 里套一个 TextView：可滚动的正文区
-
-  TextView 是 Markwon 渲染的目标控件 —— Markdown 最终会被转成带样式的
-  Spannable 文本塞进这个 TextView 里，不是 WebView，所以非常轻量。
-
-  ===== 这个文件和 MainActivity.kt 是怎么对上的 =====
-  下面每个 android:id 都会在编译时变成 MainActivity 里 binding 的一个字段：
-
-      android:id="@+id/toolbar"   →   binding.toolbar
-      android:id="@+id/scroll"    →   binding.scroll
-      android:id="@+id/content"   →   binding.content
-      最外层 LinearLayout（无 id）→   binding.root
-
-  所以：想换个 id 名字，必须两边一起改（XML 改了、代码没改会编译报错）。
-  XML 里没写 id 的控件，代码完全访问不到。
+  界面：顶部工具栏 + 下方 WebView。
+  Markdown 的排版、代码高亮全部在 assets/web/ 里用 HTML/CSS 完成，
+  WebView 只负责显示。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/reader_bg"
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
@@ -29,27 +16,15 @@
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
-        app:title="@string/app_name" />
+        android:background="@color/reader_bg"
+        app:title="@string/app_name"
+        app:titleTextColor="@color/reader_text" />
 
-    <androidx.core.widget.NestedScrollView
-        android:id="@+id/scroll"
+    <WebView
+        android:id="@+id/webview"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:fillViewport="true">
-
-        <TextView
-            android:id="@+id/content"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:lineSpacingMultiplier="1.35"
-            android:paddingStart="20dp"
-            android:paddingTop="16dp"
-            android:paddingEnd="20dp"
-            android:paddingBottom="32dp"
-            android:textIsSelectable="true"
-            android:textSize="16sp" />
-
-    </androidx.core.widget.NestedScrollView>
+        android:background="@color/reader_bg" />
 
 </LinearLayout>

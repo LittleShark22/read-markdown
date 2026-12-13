@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>ReadMarkdown</title>
+
+  <!-- 每种内容块一个样式文件，按顺序加载 -->
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/headings.css" />
+  <link rel="stylesheet" href="css/lists.css" />
+  <link rel="stylesheet" href="css/text-blocks.css" />
+  <link rel="stylesheet" href="css/table.css" />
+  <link rel="stylesheet" href="css/code-block.css" />
+  <link rel="stylesheet" href="css/code-theme-dark.css" />
+</head>
+<body>
+  <!-- app.js 把渲染结果写进这里 -->
+  <div id="content"></div>
+
+  <!-- 第三方库：Markdown 解析 / 代码高亮 / HTML 消毒 -->
+  <script src="vendor/marked.min.js"></script>
+  <script src="vendor/highlight.min.js"></script>
+  <script src="vendor/purify.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

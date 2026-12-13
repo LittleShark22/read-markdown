@@ -1,0 +1,106 @@
+/* =====================================================================
+   code-theme-dark.css —— 代码高亮配色（深色）
+   基于 One Dark Pro 的色板，接近 DeepSeek 网页版的观感。
+
+   说明：highlight.js 是按「词法 token 类型」上色的（关键字、字符串、
+   注释、数字……），所以这一套配色**同时覆盖所有语言**，不需要为
+   Java / JSON / C++ 各写一份。
+   ===================================================================== */
+
+/* 注释 */
+.hljs-comment,
+.hljs-quote {
+  color: #7f848e;
+  font-style: italic;
+}
+
+/* 关键字：if / return / class / function / import … */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag,
+.hljs-formula {
+  color: #c678dd;
+}
+
+/* 字符串、正则、新增行 */
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-attribute,
+.hljs-meta .hljs-string {
+  color: #98c379;
+}
+
+/* 数字、常量、属性名（JSON 的 key 也走这里） */
+.hljs-number,
+.hljs-attr,
+.hljs-template-variable,
+.hljs-variable,
+.hljs-selector-attr,
+.hljs-selector-pseudo {
+  color: #d19a66;
+}
+
+/* 函数名、方法名 */
+.hljs-title,
+.hljs-title.function_,
+.hljs-section {
+  color: #61afef;
+}
+
+/* 类型、类名、内置对象 */
+.hljs-title.class_,
+.hljs-type,
+.hljs-built_in,
+.hljs-builtin-name {
+  color: #e5c07b;
+}
+
+/* 运算符、符号 */
+.hljs-operator,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: #56b6c2;
+}
+
+/* 标签名、属性名（HTML/XML） */
+.hljs-name,
+.hljs-tag,
+.hljs-attr {
+  color: #e06c75;
+}
+
+/* 预处理器、宏、注解 */
+.hljs-meta,
+.hljs-meta .hljs-keyword {
+  color: #61afef;
+}
+
+/* 变量、参数 */
+.hljs-params,
+.hljs-subst {
+  color: #abb2bf;
+}
+
+/* 删除行（diff） */
+.hljs-deletion {
+  color: #e06c75;
+}
+
+/* 强调 */
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 700;
+}
+
+/* 未被识别的语言：保持普通代码色 */
+.hljs {
+  color: var(--code-text);
+  background: transparent;
+}

@@ -1,52 +1,170 @@
-# ReadMarkdown 使用说明
+# ReadMarkdown 渲染预览
 
-这是一个**最小可运行**的 Markdown 阅读器示例。它证明了整条链路：
+这个文档用来检查排版与代码高亮的实际效果：**粗体**、*斜体*、~~删除线~~、`行内代码`、[链接](https://example.com)。
 
-`Activity 启动 → 布局加载 → 读取文件 → Markwon 渲染 → TextView 显示`
+## 标题层级
 
-## 它支持什么
+### 三级标题
 
-- **粗体**、*斜体*、~~删除线~~、`行内代码`
-- 一、二、三级标题（你现在看到的就是二级标题）
-- 有序列表与无序列表
-- 引用块与分隔线
-- 代码块
-- 链接
-- 长文档滚动阅读
+#### 四级标题
 
-## 代码块的样子
+段落之间的间距、行高、以及中文标点挤压，都在 CSS 里统一控制。
 
-```kotlin
-class MainActivity : AppCompatActivity() {
-    private val markwon: Markwon by lazy { Markwon.create(this) }
+## Java
+
+```java
+public final class UserService {
+
+    private static final int MAX_RETRY = 3;
+
+    private final Map<String, User> cache = new ConcurrentHashMap<>();
+
+    // 按 id 查询用户，失败重试
+    public User findById(String id) throws IOException {
+        for (int i = 0; i < MAX_RETRY; i++) {
+            User user = cache.get(id);
+            if (user != null) {
+                return user;
+            }
+        }
+        throw new IOException("user not found: " + id);
+    }
 }
 ```
 
-## 引用块
+## JSON
 
-> 阅读器的核心其实只有一句话：
-> 把 Markdown 文本变成用户能舒服读的排版。
+```json
+{
+  "name": "ReadMarkdown",
+  "version": "0.3.0",
+  "minSdk": 24,
+  "features": ["dark-mode", "syntax-highlight", "saf"],
+  "author": {
+    "name": "gato",
+    "email": null
+  }
+}
+```
+
+## Kotlin
+
+```kotlin
+data class Document(val title: String, val content: String)
+
+fun render(webView: WebView, markdown: String) {
+    val script = "window.renderMarkdown(${JSONObject.quote(markdown)});"
+    webView.evaluateJavascript(script) { result ->
+        Log.d("Reader", "rendered: $result")
+    }
+}
+```
+
+## C++
+
+```cpp
+#include <vector>
+#include <string>
+
+template <typename T>
+T clamp(T value, T low, T high) {
+    if (value < low) return low;
+    if (value > high) return high;
+    return value;
+}
+
+int main() {
+    std::vector<int> data{1, 2, 3, 4, 5};
+    for (const auto& item : data) {
+        std::cout << clamp(item, 2, 4) << std::endl;
+    }
+    return 0;
+}
+```
+
+## Python
+
+```python
+def fibonacci(n: int) -> list[int]:
+    """返回前 n 个斐波那契数"""
+    result = []
+    a, b = 0, 1
+    for _ in range(n):
+        result.append(a)
+        a, b = b, a + b
+    return result
+```
+
+## Shell
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+for file in ./docs/*.md; do
+  echo "rendering ${file}"
+done
+```
+
+## SQL
+
+```sql
+SELECT u.id, u.name, COUNT(p.id) AS posts
+FROM users u
+LEFT JOIN posts p ON p.user_id = u.id
+WHERE u.created_at > '2026-01-01'
+GROUP BY u.id, u.name
+HAVING COUNT(p.id) > 0
+ORDER BY posts DESC
+LIMIT 20;
+```
+
+## Mermaid（暂时按代码块显示）
+
+```mermaid
+graph TD
+    A[启动应用] --> B{是否有文件}
+    B -->|有| C[渲染 Markdown]
+    B -->|没有| D[显示示例文档]
+    C --> E[结束]
+    D --> E
+```
+
+## 表格
+
+| 功能 | 状态 | 说明 |
+| --- | --- | --- |
+| 深色模式 | 已完成 | 固定深色，不跟随系统 |
+| 代码高亮 | 已完成 | highlight.js，覆盖几十种语言 |
+| 表格渲染 | 已完成 | 窄屏可横向滚动 |
+| Mermaid 渲染 | 待开发 | 目前显示为代码块 |
+| 浅色模式 | 待开发 | 后续做配色设计 |
+
+## 引用
+
+> 阅读器的核心只有一句话：把 Markdown 文本变成用户能舒服读的排版。
+>
 > 其余都是围绕这句话的工程细节。
 
-## 列表示例
+## 列表
 
 1. 打开应用，看到这篇示例
-2. 点右上角"打开"
-3. 选一个 `.md` 文件
-4. 阅读
+2. 点右上角图标选一个 `.md` 文件
+3. 阅读
 
-- 不需要申请存储权限（走系统 SAF）
-- 大文件在后台线程读取，不卡界面
-- 深色模式自动适配
+- 不需要申请存储权限
+- 文件在后台线程读取
+- 代码块右上角可以一键复制
+
+- [x] 深色主题
+- [x] 代码高亮
+- [ ] 浅色主题
+- [ ] Mermaid 图形渲染
 
 ---
 
-## 接下来可以自己动手加的功能
+## 超长行（测试横向滚动）
 
-- [ ] 记录阅读进度（用 SharedPreferences 存滚动位置）
-- [ ] 字号调节（改 TextView 的 textSize 并持久化）
-- [ ] 从"其他应用"里用 `ACTION_VIEW` 直接打开 `.md`（注册 intent-filter）
-- [ ] 表格渲染（加 `markwon-ext-tables` 依赖）
-- [ ] 最近打开的文件列表
-
-祝学习顺利，慢慢来，每一步都能跑起来再往下走。
+```json
+{"id":"550e8400-e29b-41d4-a716-446655440000","type":"markdown","attributes":{"title":"一个非常非常长的单行 JSON，用来验证代码块是否可以横向滚动而不会把页面撑破","tags":["android","markdown","reader"],"createdAt":"2026-12-13T00:00:00+08:00","updatedAt":"2026-12-13T00:00:00+08:00"}}
+```

@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <application
+        android:name=".ReadMarkdownApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -12,15 +13,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.ReadMarkdown">
 
-        <!--
-          这里之前是空的，所以应用装上去点开没有任何反应。
-          一个 Activity 必须在这里登记，系统才认识它。
-
-          android:exported="true" 必须有：带 intent-filter 的组件从 Android 12 起
-          强制要求显式声明是否允许外部启动。桌面启动器需要从外部拉起它，所以是 true。
-
-          intent-filter 里的 MAIN + LAUNCHER 就是"出现在桌面、点击后启动"的标记。
-        -->
         <activity
             android:name=".MainActivity"
             android:exported="true">

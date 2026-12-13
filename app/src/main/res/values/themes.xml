@@ -1,21 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <!-- 父主题由 DarkActionBar 改为 NoActionBar：标题栏改由布局里的 MaterialToolbar 提供，
-         否则系统 ActionBar 和 Toolbar 会同时出现，屏幕上方变成两条标题栏。 -->
+    <!-- 浅色主题：颜色方案待定，暂用中性配色占位 -->
     <style name="Theme.ReadMarkdown" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <!-- Primary brand color. -->
-        <item name="colorPrimary">@color/purple_500</item>
-        <item name="colorPrimaryVariant">@color/purple_700</item>
+        <item name="colorPrimary">@color/brand_blue</item>
+        <item name="colorPrimaryVariant">@color/brand_blue_dark</item>
         <item name="colorOnPrimary">@color/white</item>
-        <!-- Secondary brand color. -->
-        <item name="colorSecondary">@color/teal_200</item>
-        <item name="colorSecondaryVariant">@color/teal_700</item>
+        <item name="colorSecondary">@color/code_green</item>
         <item name="colorOnSecondary">@color/black</item>
-        <!-- 状态栏：targetSdk 35+ 起系统强制"边到边"显示，状态栏底色由内容决定，
-             所以这里设成透明，并声明用深色图标（亮色背景）。 -->
+
+        <item name="colorSurface">@color/reader_bg_light</item>
+        <item name="colorOnSurface">@color/reader_text_light</item>
+        <item name="android:colorBackground">@color/reader_bg_light</item>
+        <item name="android:windowBackground">@color/reader_bg_light</item>
+
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <!-- Customize your theme here. -->
+        <item name="android:navigationBarColor">@color/reader_bg_light</item>
+        <item name="android:windowLightNavigationBar">true</item>
+
+        <item name="android:textColorPrimary">@color/reader_text_light</item>
+        <item name="android:textColorSecondary">@color/reader_text_secondary</item>
     </style>
 </resources>

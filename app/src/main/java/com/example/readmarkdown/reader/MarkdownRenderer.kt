@@ -1,0 +1,129 @@
+package com.example.readmarkdown.reader
+
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import org.json.JSONObject
+
+/**
+ * Markdown 渲染器。
+ *
+ * 渲染工作全部在 WebView 里完成（assets/web/），Kotlin 只负责：
+ *   1. 初始化 WebView 设置
+ *   2. 把 Markdown 文本传给页面的 window.renderMarkdown()
+ *   3. 接住页面发来的"复制代码"请求
+ */
+@SuppressLint("SetJavaScriptEnabled")
+class MarkdownRenderer(context: Context, private val webView: WebView) {
+
+    private var pageReady = false
+    private var pendingMarkdown: String? = null
+
+    init {
+        webView.settings.apply {
+            javaScriptEnabled = true
+            allowFileAccess = true          // 必须开，否则读不了 file:///android_asset/
+            textZoom = 100
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+        }
+
+        webView.setBackgroundColor(Color.TRANSPARENT)
+        webView.isVerticalScrollBarEnabled = false
+        webView.overScrollMode = WebView.OVER_SCROLL_NEVER
+
+        // 页面里点"复制"时调用 ReaderBridge.copy(text)
+        webView.addJavascriptInterface(
+            ClipboardBridge(context.applicationContext),
+            BRIDGE_NAME
+        )
+
+        webView.webViewClient = object : WebViewClient() {
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                pageReady = true
+                pendingMarkdown?.let { markdown ->
+                    pendingMarkdown = null
+                    evaluate(markdown)
+                }
+            }
+
+            // 文档里的普通链接交给系统浏览器，不让 WebView 自己跳走
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                val uri: Uri = request?.url ?: return false
+                return when (uri.scheme) {
+                    "http", "https", "mailto", "tel" -> {
+                        runCatching { view?.context?.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                        true
+                    }
+                    // 页面自身的 file:// 跳转（锚点）放行
+                    "file" -> false
+                    else -> true
+                }
+            }
+        }
+
+        webView.loadUrl(INDEX_PAGE)
+    }
+
+    /** 渲染一段 Markdown。页面还没加载完就先存着，加载完自动补渲染。 */
+    fun render(markdown: String) {
+        if (pageReady) {
+            evaluate(markdown)
+        } else {
+            pendingMarkdown = markdown
+        }
+    }
+
+    /** 回到文档顶部 */
+    fun scrollToTop() {
+        if (pageReady) {
+            webView.evaluateJavascript("window.scrollTo(0, 0);", null)
+        }
+    }
+
+    fun destroy() {
+        pendingMarkdown = null
+        webView.loadUrl("about:blank")
+        webView.stopLoading()
+        webView.destroy()
+    }
+
+    private fun evaluate(markdown: String) {
+        // JSONObject.quote 负责把文本安全地变成 JS 字符串字面量
+        val script = "window.renderMarkdown(${JSONObject.quote(markdown)});"
+        webView.evaluateJavascript(script, null)
+    }
+
+    /** 暴露给 JS 的剪贴板接口 */
+    private class ClipboardBridge(private val context: Context) {
+
+        @JavascriptInterface
+        fun copy(text: String) {
+            val clip = ClipData.newPlainText("code", text)
+            Handler(Looper.getMainLooper()).post {
+                val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                manager.setPrimaryClip(clip)
+            }
+        }
+    }
+
+    private companion object {
+        const val INDEX_PAGE = "file:///android_asset/web/index.html"
+        const val BRIDGE_NAME = "ReaderBridge"
+    }
+}

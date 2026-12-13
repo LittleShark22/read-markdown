@@ -1,19 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <!-- 深色模式主题，与 values/themes.xml 同名同结构，系统按当前模式自动挑一个用 -->
+    <!-- 深色主题（当前默认且强制使用） -->
     <style name="Theme.ReadMarkdown" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <!-- Primary brand color. -->
-        <item name="colorPrimary">@color/purple_200</item>
-        <item name="colorPrimaryVariant">@color/purple_700</item>
-        <item name="colorOnPrimary">@color/black</item>
-        <!-- Secondary brand color. -->
-        <item name="colorSecondary">@color/teal_200</item>
-        <item name="colorSecondaryVariant">@color/teal_200</item>
+        <item name="colorPrimary">@color/brand_blue</item>
+        <item name="colorPrimaryVariant">@color/brand_blue_dark</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSecondary">@color/code_green</item>
         <item name="colorOnSecondary">@color/black</item>
-        <!-- 深色模式下背景是暗的，状态栏图标要改成浅色 -->
+
+        <item name="colorSurface">@color/reader_bg</item>
+        <item name="colorOnSurface">@color/reader_text</item>
+        <item name="android:colorBackground">@color/reader_bg</item>
+        <item name="android:windowBackground">@color/reader_bg</item>
+
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <!-- Customize your theme here. -->
+        <item name="android:navigationBarColor">@color/reader_bg</item>
+        <item name="android:windowLightNavigationBar">false</item>
+
+        <item name="android:textColorPrimary">@color/reader_text</item>
+        <item name="android:textColorSecondary">@color/reader_text_secondary</item>
     </style>
 </resources>

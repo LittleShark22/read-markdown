@@ -1,0 +1,95 @@
+/* =====================================================================
+   code-block.css —— 代码块卡片
+   结构（由 app.js 生成）：
+     .code-card
+       .code-head    ← 语言名 + 复制按钮
+       pre > code    ← 高亮后的代码
+   ===================================================================== */
+
+.code-card {
+  margin: 0 0 18px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+/* ---------- 顶部条：语言名 + 复制 ---------- */
+.code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px 0 14px;
+  background: var(--code-header);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.22);
+}
+
+.code-lang {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.copy-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+}
+
+.copy-btn:active {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+
+.copy-btn.copied {
+  color: #98c379;
+}
+
+/* ---------- 代码区 ---------- */
+.code-card pre {
+  margin: 0;
+  padding: 13px 16px 15px;
+  overflow-x: auto;
+}
+
+.code-card code {
+  display: block;
+  /* 让 code 盒子连同最长行一起变宽，pre 才有可滚动的横向溢出
+     （只写 white-space: pre 的话长行只是画到盒子外面，滚动条不会出现） */
+  min-width: max-content;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Roboto Mono",
+    "Noto Sans Mono", monospace;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--code-text);
+  white-space: pre;
+  tab-size: 4;
+  -moz-tab-size: 4;
+}
+
+/* ---------- 行内代码 `xxx` ---------- */
+:not(pre) > code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Roboto Mono",
+    "Noto Sans Mono", monospace;
+  font-size: 0.86em;
+  color: var(--inline-code-text);
+  background: var(--inline-code-bg);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 5px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}

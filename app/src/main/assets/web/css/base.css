@@ -1,0 +1,107 @@
+/* =====================================================================
+   base.css —— 页面基础：主题变量、正文排版、行内元素
+   颜色全部集中在 :root 里，以后加浅色模式只需要再加一套 [data-theme="light"]。
+   ===================================================================== */
+
+:root {
+  /* 页面 */
+  --bg: #1b1c1f;
+  --text: #e6e6e6;
+  --text-strong: #ffffff;
+  --text-secondary: #a8abb2;
+  --text-tertiary: #7c8087;
+  --border: rgba(255, 255, 255, 0.09);
+  --accent: #4d6bfe;
+  --selection: rgba(77, 107, 254, 0.35);
+
+  /* 代码 */
+  --code-bg: #222327;
+  --code-header: #2a2b30;
+  --code-text: #abb2bf;
+  --inline-code-bg: rgba(255, 255, 255, 0.075);
+  --inline-code-text: #e6c07b;
+
+  /* 表格 / 引用 */
+  --table-head: #232428;
+  --quote-border: #4d6bfe;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  font-size: 16px;
+  line-height: 1.78;
+  padding: 14px 20px 56px;
+  -webkit-text-size-adjust: 100%;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+#content {
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+::selection {
+  background: var(--selection);
+}
+
+/* 正文段落 */
+p {
+  margin: 0 0 16px;
+}
+p:last-child {
+  margin-bottom: 0;
+}
+
+/* 行内强调 */
+strong,
+b {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+em,
+i {
+  font-style: italic;
+}
+del {
+  color: var(--text-tertiary);
+  text-decoration: line-through;
+}
+
+/* 链接 */
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+a:active {
+  opacity: 0.65;
+}
+
+/* 图片 */
+img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  vertical-align: middle;
+}
+
+/* 分隔线 */
+hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 28px 0;
+}

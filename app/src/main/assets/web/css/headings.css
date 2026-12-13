@@ -1,0 +1,56 @@
+/* =====================================================================
+   headings.css —— 标题 h1 ~ h6
+   DeepSeek 网页版的特点：h1/h2 下面有一条细分隔线。
+   ===================================================================== */
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 30px 0 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-strong);
+}
+
+h1 {
+  font-size: 26px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+h2 {
+  font-size: 21px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+h3 {
+  font-size: 18px;
+}
+
+h4 {
+  font-size: 16px;
+}
+
+h5,
+h6 {
+  font-size: 15px;
+  color: var(--text-secondary);
+}
+
+/* 标题紧挨着开头时，不要顶出太大空白 */
+h1:first-child,
+h2:first-child,
+h3:first-child {
+  margin-top: 6px;
+}
+
+/* 标题紧跟内容时收紧下边距 */
+h1 + p,
+h2 + p,
+h3 + p {
+  margin-top: 0;
+}
