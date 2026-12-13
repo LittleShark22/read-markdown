@@ -6,14 +6,17 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.RequiresApi
 import com.example.readmarkdown.data.ReadingPosition
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,6 +50,13 @@ class MarkdownRenderer(
     private val appContext = context.applicationContext
 
     private var pageReady = false
+
+    /** WebView 已经销毁：之后任何 evaluateJavascript 都不能再发（会抛异常甚至崩进程）。 */
+    private var destroyed = false
+
+    /** 主页面加载失败，已经换成错误页：这时页面里没有渲染器，别再往里塞 Markdown。 */
+    private var loadFailed = false
+
     private var nightMode = true
     private var pendingMarkdown: String? = null
     private var pendingPosition: ReadingPosition? = null
@@ -84,6 +94,8 @@ class MarkdownRenderer(
         webView.webViewClient = object : WebViewClient() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
+                // 销毁时最后的 about:blank 也会走到这里，不能再往页面里塞东西
+                if (destroyed || loadFailed) return
                 pageReady = true
                 applyTheme()
                 pendingMarkdown?.let { markdown ->
@@ -117,6 +129,8 @@ class MarkdownRenderer(
             }
 
             // 渲染进程被系统杀掉（内存不足）：返回 true 表示"我处理了"，应用不会跟着退出
+            // 回调和 didCrash() 都是 API 26 才有的，老系统不会调到，注解声明即可
+            @RequiresApi(Build.VERSION_CODES.O)
             override fun onRenderProcessGone(
                 view: WebView?,
                 detail: android.webkit.RenderProcessGoneDetail?
@@ -125,6 +139,19 @@ class MarkdownRenderer(
                 pageReady = false
                 onRendererGone()
                 return true
+            }
+
+            // 连本地页面都没加载出来（asset 损坏、WebView 数据被清等）：给一页能看懂的提示
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                if (destroyed || request?.isForMainFrame != true) return
+                Log.e(TAG, "页面加载失败 code=${error?.errorCode} desc=${error?.description}")
+                pageReady = false
+                loadFailed = true
+                view?.loadDataWithBaseURL(null, ERROR_PAGE, "text/html", "utf-8", null)
             }
         }
 
@@ -139,6 +166,7 @@ class MarkdownRenderer(
 
     /** 渲染一段 Markdown。页面还没加载完就先存着，加载完自动补渲染。 */
     fun render(markdown: String, position: ReadingPosition? = null, exact: Boolean = false) {
+        if (destroyed) return
         pendingWelcome = false
         if (pageReady) {
             evaluate(markdown, position, exact)
@@ -151,7 +179,7 @@ class MarkdownRenderer(
 
     /** 滚动到某个标题（目录点击）。 */
     fun scrollToAnchor(anchor: String) {
-        if (!pageReady) return
+        if (destroyed || !pageReady) return
         webView.evaluateJavascript(
             "window.scrollToAnchor(${JSONObject.quote(anchor)});",
             null
@@ -160,7 +188,7 @@ class MarkdownRenderer(
 
     /** 读当前阅读位置。读不到（页面没准备好）就回调 null。 */
     fun currentPosition(onResult: (ReadingPosition?) -> Unit) {
-        if (!pageReady) {
+        if (destroyed || !pageReady) {
             onResult(null)
             return
         }
@@ -171,6 +199,7 @@ class MarkdownRenderer(
 
     /** 显示「还没打开文件」的引导页。 */
     fun showWelcome() {
+        if (destroyed) return
         pendingMarkdown = null
         if (pageReady) {
             webView.evaluateJavascript("window.showWelcome();", null)
@@ -180,20 +209,23 @@ class MarkdownRenderer(
     }
 
     fun destroy() {
+        destroyed = true
+        pageReady = false
         pendingMarkdown = null
         pendingWelcome = false
-        webView.loadUrl("about:blank")
+        runCatching { webView.loadUrl("about:blank") }
         webView.stopLoading()
         webView.destroy()
     }
 
     private fun applyTheme() {
-        if (!pageReady) return
+        if (destroyed || !pageReady) return
         val name = if (nightMode) "dark" else "light"
         webView.evaluateJavascript("window.setTheme('$name');", null)
     }
 
     private fun evaluate(markdown: String, position: ReadingPosition?, exact: Boolean) {
+        if (destroyed) return
         // JSONObject.quote 负责把文本安全地变成 JS 字符串字面量
         val positionJson = position?.let { JSONObject.quote(it.toJson().toString()) } ?: "null"
         renderStartedAt = SystemClock.uptimeMillis()
@@ -302,5 +334,32 @@ class MarkdownRenderer(
         const val TAG = "MarkdownRenderer"
         const val INDEX_PAGE = "file:///android_asset/web/index.html"
         const val BRIDGE_NAME = "ReaderBridge"
+
+        /** 页面本身加载失败时的兜底页：深/浅色跟随系统，只说清楚发生了什么。 */
+        val ERROR_PAGE = """
+            <!DOCTYPE html>
+            <html><head><meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <style>
+              html { color-scheme: light dark; }
+              body {
+                margin: 0; padding: 32px 24px;
+                font-family: system-ui, -apple-system, "Noto Sans CJK SC", sans-serif;
+                color: #1B1C1F; background: #FFFFFF;
+                line-height: 1.7;
+              }
+              h1 { font-size: 20px; margin: 0 0 12px; }
+              p { margin: 0 0 8px; color: #6B7280; font-size: 14px; }
+              @media (prefers-color-scheme: dark) {
+                body { color: #E6E6E6; background: #1B1C1F; }
+                p { color: #A8ABB2; }
+              }
+            </style></head>
+            <body>
+              <h1>页面没能加载出来</h1>
+              <p>渲染界面没有初始化成功，关掉应用重新打开即可。</p>
+              <p>如果反复出现，可能是系统里 WebView 的数据被清理了。</p>
+            </body></html>
+        """.trimIndent()
     }
 }

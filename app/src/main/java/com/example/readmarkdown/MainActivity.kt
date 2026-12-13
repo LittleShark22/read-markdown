@@ -57,6 +57,9 @@ class MainActivity : AppCompatActivity() {
     private var currentUri: String? = null
     private var currentTitle: String? = null
 
+    /** 当前显示的是不是内置示例文档（示例没有文件地址，不能靠 URI 判断） */
+    private var currentIsSample = false
+
     /** 当前文档的真实路径（拿得到时），URI 失效后用它兜底读取 */
     private var currentPath: String? = null
 
@@ -383,6 +386,7 @@ class MainActivity : AppCompatActivity() {
         currentUri = null
         currentTitle = null
         currentPath = null
+        currentIsSample = false
         currentToc = Toc.EMPTY
         tocReady = false
         loadedStamp = null
@@ -405,6 +409,7 @@ class MainActivity : AppCompatActivity() {
         val markdown = assets.open("sample.md").bufferedReader().use { it.readText() }
         currentUri = null
         currentTitle = getString(R.string.sample_title)
+        currentIsSample = true
         loadedStamp = null
         // 示例文档内容固定，按比例还原就够了
         render(currentTitle!!, markdown, position, exact = position != null)
@@ -455,7 +460,8 @@ class MainActivity : AppCompatActivity() {
                     // 太大的文档先拦下来：硬渲染会把 WebView 渲染进程撑爆
                     val bytes = info?.sizeBytes
                         ?: document.path?.let { runCatching { File(it).length() }.getOrNull() }
-                        ?: document.content.length.toLong()
+                        // 兜底按真实字节数算：中文一个字三字节，用 length 会低估，上限就形同虚设
+                        ?: document.content.toByteArray(Charsets.UTF_8).size.toLong()
                     if (bytes > maxRenderBytes) {
                         showTooLargeDialog(document.title, bytes)
                         return@runOnUiThread
@@ -463,6 +469,7 @@ class MainActivity : AppCompatActivity() {
                     currentUri = uri.toString()
                     currentTitle = document.title
                     currentPath = document.path
+                    currentIsSample = false
                     loadedStamp = stampOf(info, document.path)
                     updateBar?.dismiss()
                     // 文件自上次保存位置以来没变过，比例才可信；变过就只能靠标题找回去
@@ -590,7 +597,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshCurrent() {
         val uri = currentUri
         if (uri == null) {
-            if (currentTitle == getString(R.string.sample_title)) loadSample(keepScroll = true)
+            if (currentIsSample) loadSample(keepScroll = true)
             return
         }
         renderer.currentPosition { live ->

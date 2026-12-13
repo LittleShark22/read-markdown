@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  API 27 才有 windowLightNavigationBar，单独放一份：
+  老系统的资源里没有这个属性 id，混在基础主题里会被解析成别的含义。
+-->
+<resources>
+
+    <style name="Theme.ReadMarkdown" parent="Base.Theme.ReadMarkdown">
+        <item name="android:windowLightNavigationBar">@bool/light_system_bars</item>
+    </style>
+
+</resources>
