@@ -18,6 +18,17 @@
     <string name="recent_empty">还没有打开过文件。点右上角的文件夹图标选一个 .md 文件，之后它会出现在这里。</string>
     <string name="theme_dark_mode">深色模式</string>
 
+    <!-- 真实路径权限 -->
+    <string name="perm_path_title">显示真实文件路径</string>
+    <string name="perm_path_on">已开启</string>
+    <string name="perm_path_off">未开启</string>
+    <string name="perm_hint_title">要显示真实路径吗？</string>
+    <string name="perm_hint_message">这个文件来自「下载」或「媒体库」，系统只给了它一个编号，没给路径。\n\n开启「所有文件访问」后，应用才能查到这类文件所在的文件夹；读文件本身不依赖这个权限。</string>
+    <string name="perm_hint_go">去开启</string>
+    <string name="perm_hint_later">以后再说</string>
+    <string name="perm_granted">已开启，路径会显示出来</string>
+    <string name="perm_opened_settings">请打开「允许管理所有文件」后返回</string>
+
     <!-- 清空最近打开 -->
     <string name="clear_recents">清空最近打开记录</string>
     <string name="clear_recents_title">清空最近打开？</string>

@@ -13,11 +13,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.GravityCompat
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.readmarkdown.data.DocumentInfo
 import com.example.readmarkdown.data.DocumentResolver
 import com.example.readmarkdown.data.RecentFile
 import com.example.readmarkdown.data.RecentFilesStore
+import com.example.readmarkdown.data.StorageAccess
 import com.example.readmarkdown.data.ThemePrefs
 import com.example.readmarkdown.databinding.ActivityMainBinding
 import com.example.readmarkdown.databinding.DialogFileDetailsBinding
@@ -38,6 +40,9 @@ class MainActivity : AppCompatActivity() {
     /** 正在后台给老条目补路径，避免重复起线程 */
     private var resolvingPaths = false
 
+    /** 上次看到的路径权限状态，用来判断用户是不是刚从系统设置里开启回来 */
+    private var hadPathPermission = false
+
     /** 当前正在看的文件；null 表示看的是内置示例 */
     private var currentUri: String? = null
     private var currentTitle: String? = null
@@ -45,6 +50,16 @@ class MainActivity : AppCompatActivity() {
     private val pickDocument =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) loadUri(uri, knownName = null, fromRecent = false)
+        }
+
+    /** Android 10 及以下申请 READ_EXTERNAL_STORAGE 用 */
+    private val legacyPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                recentStore.clearPaths()
+                refreshRecents()
+            }
+            updatePermRow()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +82,7 @@ class MainActivity : AppCompatActivity() {
         setUpDrawer()
         setUpRecentList()
         setUpThemeSwitch()
+        setUpPermRow()
         binding.clearRow.setOnClickListener { confirmClearRecents() }
 
         // 切换深浅色、旋转屏幕会让界面重建，这里把原来正在看的文档接着加载回来；
@@ -87,6 +103,12 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         refreshRecents()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 用户可能刚从系统设置里打开「所有文件访问」回来
+        onPathPermissionMaybeChanged()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -184,6 +206,70 @@ class MainActivity : AppCompatActivity() {
         binding.themeRow.setOnClickListener { binding.themeSwitch.toggle() }
     }
 
+    // ---------------------------------------------------------------- 真实路径权限
+
+    private fun setUpPermRow() {
+        hadPathPermission = StorageAccess.isGranted(this)
+        updatePermRow()
+        binding.permRow.setOnClickListener { requestPathPermission() }
+    }
+
+    private fun updatePermRow() {
+        val granted = StorageAccess.isGranted(this)
+        binding.permState.text = getString(if (granted) R.string.perm_path_on else R.string.perm_path_off)
+        binding.permState.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (granted) R.color.code_green else R.color.reader_text_secondary
+            )
+        )
+    }
+
+    /** 用户从系统设置回来时，如果刚把权限打开，就把已有记录里的路径重新解析一遍。 */
+    private fun onPathPermissionMaybeChanged() {
+        val granted = StorageAccess.isGranted(this)
+        updatePermRow()
+        if (granted && !hadPathPermission) {
+            recentStore.clearPaths()
+            refreshRecents()
+        }
+        hadPathPermission = granted
+    }
+
+    private fun requestPathPermission() {
+        if (StorageAccess.isGranted(this)) {
+            Toast.makeText(this, R.string.perm_granted, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val legacy = StorageAccess.legacyPermission()
+        if (legacy != null) {
+            // Android 10 及以下：普通运行时权限
+            legacyPermission.launch(legacy)
+            return
+        }
+        if (StorageAccess.openSettings(this)) {
+            Toast.makeText(this, R.string.perm_opened_settings, Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(this, R.string.perm_hint_later, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * 打开的文件如果拿不到路径，且权限还没给，就问一次要不要去开。
+     * 只问一次，避免每次打开下载的文件都弹窗。
+     */
+    private fun maybeAskForPathPermission(path: String?) {
+        if (!path.isNullOrEmpty() || StorageAccess.isGranted(this)) return
+        if (ThemePrefs.hasAskedPathPermission(this)) return
+        ThemePrefs.markAskedPathPermission(this)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.perm_hint_title)
+            .setMessage(R.string.perm_hint_message)
+            .setPositiveButton(R.string.perm_hint_go) { _, _ -> requestPathPermission() }
+            .setNegativeButton(R.string.perm_hint_later, null)
+            .show()
+    }
+
     private fun confirmClearRecents() {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.clear_recents_title)
@@ -256,6 +342,7 @@ class MainActivity : AppCompatActivity() {
                     render(document.title, document.content)
                     if (countAsOpen) rememberRecent(uri, document.title, document.path)
                     takePersistablePermission(uri)
+                    maybeAskForPathPermission(document.path)
                 }.onFailure { error ->
                     if (fromRecent) showMissingDialog(uri) else showError(error)
                 }

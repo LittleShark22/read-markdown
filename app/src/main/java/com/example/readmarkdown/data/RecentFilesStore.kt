@@ -80,6 +80,13 @@ class RecentFilesStore(context: Context) {
         prefs.edit().remove(KEY_FILES).apply()
     }
 
+    /** 把已缓存的路径清掉，下次刷新时重新解析（拿到存储权限后用）。 */
+    fun clearPaths() {
+        val current = all()
+        if (current.none { !it.path.isNullOrEmpty() }) return
+        save(current.map { it.copy(path = null) })
+    }
+
     private fun save(list: List<RecentFile>) {
         val array = JSONArray()
         list.forEach { file ->

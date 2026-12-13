@@ -13,6 +13,7 @@ object ThemePrefs {
 
     private const val PREFS_NAME = "settings"
     private const val KEY_DARK = "dark_mode"
+    private const val KEY_ASKED_PATH_PERMISSION = "asked_path_permission"
 
     /** 默认深色：第一次装上就是这个观感 */
     fun isDark(context: Context): Boolean = prefs(context).getBoolean(KEY_DARK, true)
@@ -25,6 +26,14 @@ object ThemePrefs {
         AppCompatDelegate.setDefaultNightMode(
             if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
         )
+    }
+
+    /** 路径权限的提示只弹一次，弹过就记住。 */
+    fun hasAskedPathPermission(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ASKED_PATH_PERMISSION, false)
+
+    fun markAskedPathPermission(context: Context) {
+        prefs(context).edit().putBoolean(KEY_ASKED_PATH_PERMISSION, true).apply()
     }
 
     private fun prefs(context: Context) =
