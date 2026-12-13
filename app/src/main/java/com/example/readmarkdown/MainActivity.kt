@@ -1,6 +1,7 @@
 package com.example.readmarkdown
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -111,6 +112,17 @@ class MainActivity : AppCompatActivity() {
                 if (mode == MODE_TOP_MISS && hadPosition) {
                     Toast.makeText(this, R.string.position_reset, Toast.LENGTH_SHORT).show()
                 }
+            },
+            onOverlayOpen = { open ->
+                // 查看器里的「横屏」是内容自己转 90°，屏幕必须钉在竖屏：
+                // 不锁的话用户把手机一倒，系统再转一次，内容就歪了
+                requestedOrientation = if (open) {
+                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+                // 全屏看图/看代码时把工具栏收起来，把整块屏幕让出来
+                binding.toolbar.visibility = if (open) View.GONE else View.VISIBLE
             }
         )
         renderer.setNightMode(ThemePrefs.isDark(this))
@@ -142,16 +154,19 @@ class MainActivity : AppCompatActivity() {
         // 切换深浅色、旋转屏幕会让界面重建，这里把原来正在看的文档接着加载回来；
         // 真正的冷启动则直接打开最近读过的那个文件，没有记录就显示引导页
         val restoredUri = savedInstanceState?.getString(KEY_URI)
-        if (restoredUri != null) {
-            loadUri(
+        when {
+            restoredUri != null -> loadUri(
                 Uri.parse(restoredUri),
                 knownName = savedInstanceState.getString(KEY_TITLE),
                 fromRecent = true,
                 countAsOpen = false,
                 position = savedInstanceState.getString(KEY_POSITION)?.let { ReadingPosition.fromJson(it) }
             )
-        } else {
-            openMostRecentOrWelcome()
+            // 示例文档没有 URI，靠这个标记才能在旋转 / 切主题后回到原处
+            savedInstanceState?.getBoolean(KEY_SAMPLE) == true -> loadSampleAt(
+                savedInstanceState.getString(KEY_POSITION)?.let { ReadingPosition.fromJson(it) }
+            )
+            else -> openMostRecentOrWelcome()
         }
     }
 
@@ -185,6 +200,7 @@ class MainActivity : AppCompatActivity() {
         outState.putString(KEY_URI, currentUri)
         outState.putString(KEY_TITLE, currentTitle)
         outState.putString(KEY_POSITION, stampedPosition()?.toJson()?.toString())
+        outState.putBoolean(KEY_SAMPLE, currentIsSample)
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -764,7 +780,8 @@ class MainActivity : AppCompatActivity() {
         const val TAG = "MainActivity"
         const val KEY_URI = "state_uri"
         const val KEY_TITLE = "state_title"
-        const val KEY_POSITION = "state_position"
+    const val KEY_POSITION = "state_position"
+    const val KEY_SAMPLE = "state_sample"
 
         /** 页面回传的恢复结果：上次的锚点在改过的文档里找不到了 */
         const val MODE_TOP_MISS = "top-miss"

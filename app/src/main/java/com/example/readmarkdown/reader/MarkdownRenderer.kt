@@ -44,7 +44,9 @@ class MarkdownRenderer(
     /** 滚动停下 1 秒后上报的最新阅读位置（只进内存，落盘由外部决定）。 */
     private val onPosition: (ReadingPosition) -> Unit = {},
     /** 渲染后恢复位置的结果：mode = exact / anchor / ratio / top。 */
-    private val onPositionRestored: (String, Boolean) -> Unit = { _, _ -> }
+    private val onPositionRestored: (String, Boolean) -> Unit = { _, _ -> },
+    /** 全屏查看器开合（图表 / 代码共用），打开时要锁竖屏。 */
+    private val onOverlayOpen: (Boolean) -> Unit = {}
 ) {
 
     private val appContext = context.applicationContext
@@ -92,7 +94,10 @@ class MarkdownRenderer(
                 onToc = ::handleToc,
                 onPosition = onPosition,
                 onRestored = onPositionRestored,
-                onOverlay = { chartOverlayOpen = it }
+                onOverlay = {
+                    chartOverlayOpen = it
+                    onOverlayOpen(it)
+                }
             ),
             BRIDGE_NAME
         )

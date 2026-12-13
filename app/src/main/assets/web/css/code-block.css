@@ -93,3 +93,11 @@
   padding: 1px 6px;
   white-space: nowrap;
 }
+
+/* 右上角按钮组：放大 + 复制 */
+.code-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}

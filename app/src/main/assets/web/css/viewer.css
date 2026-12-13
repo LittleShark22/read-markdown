@@ -1,0 +1,170 @@
+/* ==========================================================================
+   全屏查看浮层（图表 / 代码共用）
+
+   结构：
+     .viewer-overlay
+       .viewer-bar    —— 标题 + 横竖切换 + 完成（始终是竖屏方向，不跟着内容转）
+       .viewer-stage  —— 手势区
+         .viewer-backdrop —— 半透明垫子，透出背后模糊的正文
+         .viewer-pan      —— translate + scale（屏幕坐标）
+           .viewer-content —— 内容本体；横屏样式时加 .is-rotated 顺时针转 90°
+       .viewer-hint
+   ========================================================================== */
+
+.viewer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: none;
+  background: rgba(0, 0, 0, 0.42);
+  -webkit-backdrop-filter: blur(5px) saturate(115%);
+  backdrop-filter: blur(5px) saturate(115%);
+}
+
+html[data-theme="light"] .viewer-overlay {
+  background: rgba(255, 255, 255, 0.38);
+}
+
+.viewer-overlay.is-open {
+  display: block;
+}
+
+body.viewer-open {
+  overflow: hidden;
+}
+
+.viewer-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 18px;
+}
+
+.viewer-title {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.viewer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.viewer-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--code-bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.viewer-btn:active {
+  background: var(--copy-active-bg);
+}
+
+.viewer-btn.is-strong {
+  border-color: var(--brand-blue);
+  color: var(--brand-blue);
+}
+
+.viewer-stage {
+  position: absolute;
+  top: 54px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+
+/* 半透明的「垫子」：给内容一个底，同时还能看见背后模糊的正文 */
+.viewer-backdrop {
+  position: absolute;
+  inset: 8px 10px 10px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: rgba(20, 21, 24, 0.55);
+  pointer-events: none;
+}
+
+html[data-theme="light"] .viewer-backdrop {
+  background: rgba(255, 255, 255, 0.62);
+}
+
+.viewer-pan {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  will-change: transform;
+}
+
+/* 旋转层：只负责「横屏样式」，缩放平移由外面的 .viewer-pan 做，
+   所以转起来以后手指拖动依然是内容跟着手走，不需要做轴向换算 */
+.viewer-content {
+  transform-origin: center center;
+  flex: none;
+}
+
+.viewer-content.is-rotated {
+  transform: rotate(90deg);
+}
+
+.viewer-content > svg {
+  display: block;
+  max-width: none;
+  height: auto;
+}
+
+/* 代码块放进浮层：去掉卡片里的内边距和底色，只保留等宽字体与高亮 */
+.viewer-content > pre {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.viewer-content > pre > code {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  font-family: "JetBrains Mono", "Roboto Mono", ui-monospace, Menlo, Consolas,
+    monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.viewer-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  pointer-events: none;
+}

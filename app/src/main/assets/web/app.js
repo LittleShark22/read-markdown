@@ -123,14 +123,28 @@
       }, 1500);
     });
 
-    head.appendChild(langEl);
-    head.appendChild(copyBtn);
-
     var newPre = document.createElement("pre");
     var newCode = document.createElement("code");
     newCode.className = "hljs";
     newCode.innerHTML = highlightCode(rawText, lang);
     newPre.appendChild(newCode);
+
+    var zoomBtn = document.createElement("button");
+    zoomBtn.className = "copy-btn";
+    zoomBtn.type = "button";
+    zoomBtn.textContent = "放大";
+    zoomBtn.addEventListener("click", function () {
+      // 横屏样式：内容转 90°，顶栏按钮不转，屏幕锁定竖屏（Kotlin 侧负责锁）
+      openViewer(newPre, { kind: "code", title: label, rotated: true });
+    });
+
+    var actions = document.createElement("div");
+    actions.className = "code-actions";
+    actions.appendChild(zoomBtn);
+    actions.appendChild(copyBtn);
+
+    head.appendChild(langEl);
+    head.appendChild(actions);
 
     card.appendChild(head);
     card.appendChild(newPre);
@@ -311,7 +325,7 @@
     zoomBtn.className = "mermaid-btn mermaid-zoom";
     zoomBtn.textContent = "放大";
     zoomBtn.addEventListener("click", function () {
-      openChartOverlay(card);
+      openChartViewer(card);
     });
 
     actions.appendChild(toggleBtn);
@@ -495,65 +509,129 @@
     }
   }
 
-  /* ---------------- 全屏查看 ---------------- */
+  /* ---------------- 全屏查看（图表 / 代码共用） ----------------
+
+     两种内容共用一套浮层：
+       · 图表（svg）——默认竖屏铺满，双击/双指缩放；
+       · 代码（pre）——默认「横屏样式」：内容整体顺时针转 90°，
+         顶栏按钮不转（仍然竖屏方向），拿手机向右倒过来看，
+         相当于横屏全屏读代码，但又不会真的让系统转屏。
+     手势只作用在外层 .viewer-pan 上（translate + scale），
+     旋转在内层 .viewer-content，所以拖动时内容始终跟着手指走。 */
 
   var overlayEl = null;
   var stageEl = null;
-  var transformEl = null;
+  var panEl = null;
+  var contentEl = null;
+  var titleEl = null;
+  var rotateBtn = null;
+
   var viewScale = 1;
   var viewX = 0;
   var viewY = 0;
-  var viewMinScale = 1;
+  var viewMinScale = 0.35;
+  var viewFitScale = 1;
+  var viewKind = "chart";   // chart | code
+  var viewRotated = false;  // true = 横屏样式（内容顺时针 90°）
+  var natW = 1;             // 内容未旋转时的尺寸（CSS px）
+  var natH = 1;
+
   var pointers = {};
   var pinchStart = null;
   var lastTapAt = 0;
   var lastTapX = 0;
   var lastTapY = 0;
 
+  var VIEW_PAD = 16;
+  var VIEW_MAX_SCALE = 6;
+
   function ensureOverlay() {
     if (overlayEl) return;
 
     overlayEl = document.createElement("div");
-    overlayEl.className = "chart-overlay";
+    overlayEl.className = "viewer-overlay";
     overlayEl.innerHTML =
-      '<div class="chart-overlay-bar">' +
-      '<span class="chart-overlay-title">Mermaid 图表</span>' +
-      '<button type="button" class="chart-close-btn">完成</button>' +
+      '<div class="viewer-bar">' +
+      '<span class="viewer-title"></span>' +
+      '<span class="viewer-actions">' +
+      '<button type="button" class="viewer-btn viewer-rotate">横屏</button>' +
+      '<button type="button" class="viewer-btn viewer-close">完成</button>' +
+      "</span>" +
       "</div>" +
-      '<div class="chart-stage">' +
-      '<div class="chart-backdrop"></div>' +
-      '<div class="chart-transform"></div>' +
+      '<div class="viewer-stage">' +
+      '<div class="viewer-backdrop"></div>' +
+      '<div class="viewer-pan"><div class="viewer-content"></div></div>' +
       "</div>" +
-      '<div class="chart-hint">双指缩放 · 拖动查看 · 双击复位</div>';
+      '<div class="viewer-hint">双指缩放 · 拖动查看 · 双击复位</div>';
     document.body.appendChild(overlayEl);
 
-    stageEl = overlayEl.querySelector(".chart-stage");
-    transformEl = overlayEl.querySelector(".chart-transform");
+    stageEl = overlayEl.querySelector(".viewer-stage");
+    panEl = overlayEl.querySelector(".viewer-pan");
+    contentEl = overlayEl.querySelector(".viewer-content");
+    titleEl = overlayEl.querySelector(".viewer-title");
+    rotateBtn = overlayEl.querySelector(".viewer-rotate");
+
     overlayEl
-      .querySelector(".chart-close-btn")
-      .addEventListener("click", closeChartOverlay);
+      .querySelector(".viewer-close")
+      .addEventListener("click", function () {
+        window.closeViewer();
+      });
+    rotateBtn.addEventListener("click", toggleRotation);
     overlayEl.addEventListener("click", function (e) {
-      if (e.target === overlayEl) closeChartOverlay();
+      if (e.target === overlayEl) window.closeViewer();
     });
 
-    bindChartGestures();
-  }
+    bindViewerGestures();
 
-  function applyViewTransform() {
-    if (!transformEl) return;
-    transformEl.style.transform =
-      "translate(" + viewX + "px," + viewY + "px) scale(" + viewScale + ")";
+    // 打开时工具栏会收起，可视区变大，这里跟着重新算一次比例
+    window.addEventListener("resize", function () {
+      if (!overlayEl.classList.contains("is-open")) return;
+      applyFitLimits();
+      if (viewScale <= viewFitScale * 1.05) viewScale = Math.min(viewFitScale, 1);
+      viewScale = Math.min(VIEW_MAX_SCALE, Math.max(viewMinScale, viewScale));
+      resetPlacement();
+      applyViewTransform();
+    });
   }
 
   function stageCenter() {
     var rect = stageEl.getBoundingClientRect();
-    return { cx: rect.left + rect.width / 2, cy: rect.top + rect.height / 2, rect: rect };
+    return {
+      cx: rect.left + rect.width / 2,
+      cy: rect.top + rect.height / 2,
+      rect: rect
+    };
+  }
+
+  /* 旋转后占的地方是宽高互换 */
+  function visualSize(scale) {
+    var s = scale || viewScale;
+    return {
+      w: (viewRotated ? natH : natW) * s,
+      h: (viewRotated ? natW : natH) * s
+    };
+  }
+
+  function applyViewTransform() {
+    if (!panEl) return;
+    panEl.style.transform =
+      "translate(" + viewX + "px," + viewY + "px) scale(" + viewScale + ")";
+  }
+
+  function applyRotation() {
+    if (!contentEl) return;
+    if (viewRotated) contentEl.classList.add("is-rotated");
+    else contentEl.classList.remove("is-rotated");
+    if (rotateBtn) {
+      rotateBtn.textContent = viewRotated ? "竖屏" : "横屏";
+      if (viewRotated) rotateBtn.classList.add("is-strong");
+      else rotateBtn.classList.remove("is-strong");
+    }
   }
 
   /* 以屏幕点 (px,py) 为锚点缩放 */
   function zoomAt(px, py, nextScale) {
-    var maxScale = 6;
-    var scale = Math.min(maxScale, Math.max(viewMinScale, nextScale));
+    var scale = Math.min(VIEW_MAX_SCALE, Math.max(viewMinScale, nextScale));
     if (scale === viewScale) return;
     var c = stageCenter();
     var k = scale / viewScale;
@@ -564,22 +642,127 @@
     applyViewTransform();
   }
 
-  /* 别把图拖到完全看不见 */
+  /* 别把内容拖到完全看不见 */
   function clampView() {
     if (!stageEl) return;
     var rect = stageEl.getBoundingClientRect();
-    var limitX = (rect.width * viewScale) / 2 + rect.width * 0.35;
-    var limitY = (rect.height * viewScale) / 2 + rect.height * 0.35;
+    var s = visualSize();
+    var limitX = Math.max(rect.width * 0.4, s.w / 2 + rect.width * 0.2);
+    var limitY = Math.max(rect.height * 0.4, s.h / 2 + rect.height * 0.2);
     if (viewX > limitX) viewX = limitX;
     if (viewX < -limitX) viewX = -limitX;
     if (viewY > limitY) viewY = limitY;
     if (viewY < -limitY) viewY = -limitY;
   }
 
-  function resetView(fit) {
-    viewX = 0;
-    viewY = 0;
-    viewScale = fit || 1;
+  /* 比可视区大就把左上角对齐，小的话居中 */
+  function resetPlacement() {
+    var rect = stageEl.getBoundingClientRect();
+    var s = visualSize();
+    if (s.w <= rect.width - VIEW_PAD && s.h <= rect.height - VIEW_PAD) {
+      viewX = 0;
+      viewY = 0;
+      return;
+    }
+    viewX = VIEW_PAD - (rect.width - s.w) / 2;
+    viewY = VIEW_PAD - (rect.height - s.h) / 2;
+  }
+
+  /* 代码：整块能塞进可视区就缩到刚好放下，否则保持 1:1（字最清楚） */
+  function codeFit() {
+    var rect = stageEl.getBoundingClientRect();
+    var w = viewRotated ? natH : natW;
+    var h = viewRotated ? natW : natH;
+    return Math.min(
+      1,
+      (rect.width - VIEW_PAD * 2) / w,
+      (rect.height - VIEW_PAD * 2) / h
+    );
+  }
+
+  /* 图表：竖向放不下才缩；横向不够时只有缩完不至于太小才连宽度一起收，
+     否则保持 100% 让用户横向拖——像 1223×127 那种超宽图按宽度缩会变成一条细线 */
+  function chartFit() {
+    var rect = stageEl.getBoundingClientRect();
+    var w = viewRotated ? natH : natW;
+    var h = viewRotated ? natW : natH;
+    var fit = Math.min(1, (rect.height - 48) / h);
+    if (w * fit > rect.width - 48) {
+      var fitW = (rect.width - 48) / w;
+      if (fitW >= 0.55) fit = fitW;
+    }
+    return fit;
+  }
+
+  function currentFit() {
+    return viewKind === "code" ? codeFit() : chartFit();
+  }
+
+  function applyFitLimits() {
+    var fit = currentFit();
+    viewFitScale = Math.max(0.15, fit);
+    viewMinScale =
+      viewKind === "code"
+        ? Math.max(0.15, Math.min(viewFitScale, 0.5))
+        : Math.min(1, viewFitScale);
+  }
+
+  /**
+   * 打开全屏查看器。
+   * @param {Element} sourceEl 要展示的元素（<svg> 或 <pre>）
+   * @param {{kind?: string, title?: string, rotated?: boolean}} opts
+   */
+  function openViewer(sourceEl, opts) {
+    if (!sourceEl) return;
+    opts = opts || {};
+    ensureOverlay();
+
+    viewKind = opts.kind === "code" ? "code" : "chart";
+    viewRotated = !!opts.rotated;
+    titleEl.textContent =
+      opts.title || (viewKind === "code" ? "代码" : "Mermaid 图表");
+
+    overlayEl.classList.add("is-open");
+    document.body.classList.add("viewer-open");
+
+    // 先按「未旋转、未缩放」量一遍真实尺寸，再套旋转和缩放
+    contentEl.classList.remove("is-rotated");
+    contentEl.innerHTML = "";
+    var clone = sourceEl.cloneNode(true);
+    // mermaid 卡片的源码块平时是 display:none，克隆进来要让它显形
+    if (clone.classList) clone.classList.remove("mermaid-src");
+    contentEl.appendChild(clone);
+    panEl.style.transform = "none";
+
+    var box = clone.getBoundingClientRect();
+    natW = Math.max(1, Math.round(box.width));
+    natH = Math.max(1, Math.round(box.height));
+
+    applyRotation();
+    applyFitLimits();
+    // 代码默认 1:1，图表默认缩到看得全
+    viewScale = viewKind === "code" ? 1 : viewFitScale;
+    resetPlacement();
+    applyViewTransform();
+
+    if (window.ReaderBridge && window.ReaderBridge.onOverlayOpen) {
+      try {
+        window.ReaderBridge.onOverlayOpen(true);
+      } catch (e) {
+        /* 桥不在就算了 */
+      }
+    }
+  }
+
+  /* 横屏样式 ⇄ 竖屏样式：只换 CSS 类，缩放和平移状态尽量保留 */
+  function toggleRotation() {
+    var wasFit = viewScale <= viewFitScale * 1.05;
+    viewRotated = !viewRotated;
+    applyRotation();
+    applyFitLimits();
+    if (wasFit) viewScale = Math.min(viewFitScale, 1);
+    viewScale = Math.min(VIEW_MAX_SCALE, Math.max(viewMinScale, viewScale));
+    resetPlacement();
     applyViewTransform();
   }
 
@@ -616,7 +799,7 @@
     };
   }
 
-  function bindChartGestures() {
+  function bindViewerGestures() {
     stageEl.addEventListener("pointerdown", function (e) {
       try {
         stageEl.setPointerCapture(e.pointerId);
@@ -644,16 +827,15 @@
         var now = pinchInfo();
         if (!now) return;
         var k = now.dist / pinchStart.dist;
-        var target = pinchStart.scale * k;
-        var maxScale = 6;
-        target = Math.min(maxScale, Math.max(viewMinScale, target));
+        var target = Math.min(
+          VIEW_MAX_SCALE,
+          Math.max(viewMinScale, pinchStart.scale * k)
+        );
         // 先按起始状态还原，再以两指中点为中心缩放到目标比例
         var ratio = target / pinchStart.scale;
         var c = stageCenter();
-        viewX =
-          now.cx - c.cx - (pinchStart.cx - c.cx - pinchStart.x) * ratio;
-        viewY =
-          now.cy - c.cy - (pinchStart.cy - c.cy - pinchStart.y) * ratio;
+        viewX = now.cx - c.cx - (pinchStart.cx - c.cx - pinchStart.x) * ratio;
+        viewY = now.cy - c.cy - (pinchStart.cy - c.cy - pinchStart.y) * ratio;
         viewScale = target;
         clampView();
         applyViewTransform();
@@ -667,14 +849,15 @@
 
     stageEl.addEventListener("pointerup", function (e) {
       endPointer(e);
-      // 双击复位 / 放大：只对单指轻点生效
+      // 双击：在「看得全」和「看清楚」之间切换，只对单指轻点生效
       if (pointerCount() === 0 && !pinchStart) {
         var now = Date.now();
         if (now - lastTapAt < 320) {
           var dist =
             Math.abs(e.clientX - lastTapX) + Math.abs(e.clientY - lastTapY);
           if (dist < 48) {
-            var target = viewScale > viewMinScale * 1.05 ? viewMinScale : viewMinScale * 2.4;
+            var atFit = viewScale <= viewFitScale * 1.05;
+            var target = atFit ? Math.max(1, viewFitScale) : viewFitScale;
             zoomAt(e.clientX, e.clientY, target);
             lastTapAt = 0;
             return;
@@ -704,53 +887,31 @@
     });
   }
 
-  function openChartOverlay(card) {
-    var svg = card.querySelector(".mermaid-view > svg");
-    if (!svg) {
+  /* mermaid 卡片的「放大」：图表态看图，源码态当代码块处理 */
+  function openChartViewer(card) {
+    var sourceMode = card.classList.contains("is-source");
+    var target = sourceMode
+      ? card.querySelector(".mermaid-body > pre")
+      : card.querySelector(".mermaid-view > svg");
+
+    if (!target) {
       // 还没画出来就直接点放大：先让它画
       requestChartRender(card);
       return;
     }
-    ensureOverlay();
 
-    var clone = svg.cloneNode(true);
-    transformEl.innerHTML = "";
-    transformEl.appendChild(clone);
-
-    overlayEl.classList.add("is-open");
-    document.body.classList.add("chart-open");
-
-    // 初始比例：宽图先缩到能完整看到
-    var rect = stageEl.getBoundingClientRect();
-    var vbW = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 0;
-    var vbH = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.height : 0;
-    var fit = 1;
-    if (vbW > 0 && vbH > 0) {
-      // 竖向放不下才缩；横向不够时，只有整体收进来不至于小到看不清（>=0.55）
-      // 才连宽度一起收，否则保持 100% 让用户左右拖——像 1223x127 那种超宽图的
-      // 按宽度缩会变成一条细线，字全糊了
-      fit = Math.min(1, (rect.height - 48) / vbH);
-      if (vbW * fit > rect.width - 48) {
-        var fitW = (rect.width - 48) / vbW;
-        if (fitW >= 0.55) fit = fitW;
-      }
-    }
-    viewMinScale = Math.min(1, fit);
-    resetView(fit);
-
-    if (window.ReaderBridge && window.ReaderBridge.onOverlayOpen) {
-      try {
-        window.ReaderBridge.onOverlayOpen(true);
-      } catch (e) {
-        /* 桥不在就算了 */
-      }
+    if (sourceMode) {
+      openViewer(target, { kind: "code", title: "MERMAID 源码", rotated: true });
+    } else {
+      openViewer(target, { kind: "chart", title: "MERMAID 图表", rotated: false });
     }
   }
 
-  window.closeChartOverlay = function () {
+  window.closeViewer = function () {
     if (!overlayEl || !overlayEl.classList.contains("is-open")) return false;
     overlayEl.classList.remove("is-open");
-    document.body.classList.remove("chart-open");
+    document.body.classList.remove("viewer-open");
+    if (contentEl) contentEl.innerHTML = "";
     if (window.ReaderBridge && window.ReaderBridge.onOverlayOpen) {
       try {
         window.ReaderBridge.onOverlayOpen(false);
@@ -760,6 +921,10 @@
     }
     return true;
   };
+
+  /* 旧名字保留：Kotlin 侧的返回键和渲染前清理都在调它 */
+  window.closeChartOverlay = window.closeViewer;
+
 
   /* 主题变了要把已经画好的图按新配色重画一遍 */
   function rerenderCharts() {
