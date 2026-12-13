@@ -27,12 +27,16 @@
 
     <!-- 最近文件找不到路径时的兜底（列表里那一行小字） -->
     <string name="details_path_unknown_short">位置未知</string>
+    <!-- 路径拿不到时，按来源给一个能看懂的标签 -->
+    <string name="source_downloads">下载文件夹</string>
+    <string name="source_media">媒体库</string>
 
     <!-- 最近文件详情弹窗 -->
     <string name="details_title">文件详情</string>
     <string name="details_name">文件名</string>
     <string name="details_path">完整路径</string>
     <string name="details_path_unknown">无法获取\n（系统文件选择器没有暴露真实路径）</string>
+    <string name="details_path_from_source">系统未提供路径\n（这个文件来自%1$s）</string>
     <string name="details_size">大小</string>
     <string name="details_modified">修改时间</string>
     <string name="details_opened">最近打开</string>

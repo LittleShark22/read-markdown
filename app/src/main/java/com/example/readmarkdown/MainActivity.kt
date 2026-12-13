@@ -368,7 +368,9 @@ class MainActivity : AppCompatActivity() {
         val path = info?.path ?: file.path
 
         dialogBinding.detailName.text = file.name
-        dialogBinding.detailPath.text = path ?: getString(R.string.details_path_unknown)
+        dialogBinding.detailPath.text = path
+            ?: Formats.sourceLabel(file.uri)?.let { getString(R.string.details_path_from_source, getString(it)) }
+            ?: getString(R.string.details_path_unknown)
         dialogBinding.detailSize.text = Formats.size(info?.sizeBytes)
         dialogBinding.detailModified.text = Formats.dateTime(info?.lastModified ?: 0L)
         dialogBinding.detailOpened.text = Formats.dateTime(file.openedAt)

@@ -6,6 +6,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Log
 
 /** 从 SAF 的 content:// 地址里能问出来的文件信息。path / size / lastModified 都可能拿不到。 */
 data class DocumentInfo(
@@ -92,15 +93,24 @@ class DocumentResolver(private val resolver: ContentResolver) {
     private fun queryDataColumn(collection: Uri, id: String): String? = runCatching {
         resolver.query(collection, arrayOf(MediaStore.MediaColumns.DATA), "_id=?", arrayOf(id), null)
             ?.use { cursor ->
-                if (!cursor.moveToFirst()) return@use null
+                if (!cursor.moveToFirst()) {
+                    // 查询本身没报错，但一行都看不到：没有存储权限时 MediaStore 只返回本应用的文件
+                    Log.d(TAG, "MediaStore 查不到 _id=$id（无存储权限，看不到其它 App 创建的文件）")
+                    return@use null
+                }
                 cursor.getString(0)
             }
-    }.getOrNull()
+    }.getOrElse { error ->
+        // 没有存储权限时这里会抛 SecurityException，调用方按「查不到路径」处理
+        Log.d(TAG, "查询 _data 失败: $collection _id=$id (${error.javaClass.simpleName})")
+        null
+    }
 
     @Suppress("DEPRECATION")
     private fun primaryVolume(): String = Environment.getExternalStorageDirectory().absolutePath
 
     private companion object {
+        const val TAG = "DocumentResolver"
         const val AUTHORITY_EXTERNAL_STORAGE = "com.android.externalstorage.documents"
         const val AUTHORITY_DOWNLOADS = "com.android.providers.downloads.documents"
         const val AUTHORITY_MEDIA = "com.android.providers.media.documents"

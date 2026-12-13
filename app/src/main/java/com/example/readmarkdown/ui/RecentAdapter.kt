@@ -50,8 +50,9 @@ class RecentAdapter(
 
             // 只显示到上一层文件夹，超过宽度时中间省略（首尾都留着，方便区分同名文件）
             val parent = Formats.parentDir(file.path)
-            binding.itemPath.text =
-                parent ?: context.getString(R.string.details_path_unknown_short)
+            binding.itemPath.text = parent
+                ?: Formats.sourceLabel(file.uri)?.let { context.getString(it) }
+                ?: context.getString(R.string.details_path_unknown_short)
             binding.itemTime.text = Formats.relativeTime(file.openedAt)
 
             binding.root.setOnClickListener { onItemClick(file) }

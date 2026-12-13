@@ -1,5 +1,7 @@
 package com.example.readmarkdown.ui
 
+import android.net.Uri
+import com.example.readmarkdown.R
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -13,6 +15,19 @@ object Formats {
         if (path.isNullOrEmpty()) return null
         val cut = path.lastIndexOf('/')
         return if (cut > 0) path.substring(0, cut + 1) else path
+    }
+
+    /**
+     * 拿不到真实路径时的替代文案。
+     *
+     * 系统「下载」内容提供者只给一个 MediaStore 主键（`msf:37`），不给真实路径；
+     * 想把它换成 `/storage/...` 必须读 MediaStore，而没有存储权限的 App 读不到别人的文件。
+     * 所以这里退一步，按来源给个人看得懂的标签，而不是干巴巴一句「位置未知」。
+     */
+    fun sourceLabel(uri: String): Int? = when (Uri.parse(uri).authority) {
+        "com.android.providers.downloads.documents" -> R.string.source_downloads
+        "com.android.providers.media.documents" -> R.string.source_media
+        else -> null
     }
 
     /** 今天 → "今天 12:49"，今年更早 → "12-11 09:20"，跨年 → "2025-12-31"。 */
