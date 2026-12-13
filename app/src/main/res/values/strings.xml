@@ -10,4 +10,18 @@
 
     <!-- %1$s 是占位符，运行时填入具体错误原因 -->
     <string name="read_failed">读取失败：%1$s</string>
+
+    <!-- 侧边栏 -->
+    <string name="drawer_open">打开最近打开的文件</string>
+    <string name="drawer_close">关闭侧边栏</string>
+    <string name="recent_title">最近打开</string>
+    <string name="recent_empty">还没有打开过文件。点右上角的文件夹图标选一个 .md 文件，之后它会出现在这里。</string>
+    <string name="theme_dark_mode">深色模式</string>
+
+    <!-- 最近文件已经打不开时（被移动 / 删除）的提示 -->
+    <string name="file_missing_title">文件打不开</string>
+    <string name="file_missing_message">「%1$s」已经不在原来的位置了，可能被移动或删除。\n\n要从最近打开里移除它吗？</string>
+    <string name="file_missing_gone">这个文件的访问权限已经失效了，可能被移动或删除。\n\n要从最近打开里移除它吗？</string>
+    <string name="remove">移除</string>
+    <string name="cancel">取消</string>
 </resources>

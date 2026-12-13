@@ -1,9 +1,15 @@
 /* =====================================================================
    base.css —— 页面基础：主题变量、正文排版、行内元素
-   颜色全部集中在 :root 里，以后加浅色模式只需要再加一套 [data-theme="light"]。
+
+   两套配色写在同一处：
+     :root                    深色（默认）
+     html[data-theme="light"] 浅色
+   其余 css 文件只引用变量，不写具体颜色，所以加主题不用改别的文件。
    ===================================================================== */
 
 :root {
+  color-scheme: dark;
+
   /* 页面 */
   --bg: #1b1c1f;
   --text: #e6e6e6;
@@ -18,12 +24,67 @@
   --code-bg: #222327;
   --code-header: #2a2b30;
   --code-text: #abb2bf;
+  --code-head-border: rgba(0, 0, 0, 0.22);
   --inline-code-bg: rgba(255, 255, 255, 0.075);
   --inline-code-text: #e6c07b;
+  --inline-code-border: rgba(255, 255, 255, 0.05);
+  --copy-active-bg: rgba(255, 255, 255, 0.08);
+  --copied-text: #98c379;
 
   /* 表格 / 引用 */
   --table-head: #232428;
   --quote-border: #4d6bfe;
+
+  /* 代码高亮 token 配色（One Dark Pro 系） */
+  --syn-comment: #7f848e;
+  --syn-keyword: #c678dd;
+  --syn-string: #98c379;
+  --syn-number: #d19a66;
+  --syn-function: #61afef;
+  --syn-type: #e5c07b;
+  --syn-operator: #56b6c2;
+  --syn-tag: #e06c75;
+  --syn-meta: #61afef;
+  --syn-deleted: #e06c75;
+}
+
+/* ---------------- 浅色模式 ---------------- */
+html[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --text: #24292f;
+  --text-strong: #0f1114;
+  --text-secondary: #57606a;
+  --text-tertiary: #8b949e;
+  --border: rgba(0, 0, 0, 0.1);
+  --accent: #4d6bfe;
+  --selection: rgba(77, 107, 254, 0.18);
+
+  --code-bg: #f6f7f9;
+  --code-header: #eef0f3;
+  --code-text: #24292f;
+  --code-head-border: rgba(0, 0, 0, 0.07);
+  --inline-code-bg: rgba(0, 0, 0, 0.055);
+  --inline-code-text: #b4531a;
+  --inline-code-border: rgba(0, 0, 0, 0.06);
+  --copy-active-bg: rgba(0, 0, 0, 0.06);
+  --copied-text: #1a7f37;
+
+  --table-head: #f6f7f9;
+  --quote-border: #4d6bfe;
+
+  /* GitHub Light 系的 token 配色 */
+  --syn-comment: #6e7781;
+  --syn-keyword: #cf222e;
+  --syn-string: #0a3069;
+  --syn-number: #0550ae;
+  --syn-function: #8250df;
+  --syn-type: #953800;
+  --syn-operator: #0550ae;
+  --syn-tag: #116329;
+  --syn-meta: #8250df;
+  --syn-deleted: #82071e;
 }
 
 * {

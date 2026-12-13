@@ -1,26 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  浅色模式配色（默认）。
+  这里放的是「语义色」：reader_bg 是页面底色、reader_text 是正文色……
+  深色模式在 values-night/colors.xml 里用同名资源覆盖，代码里始终写 @color/reader_bg，
+  系统会按当前模式自动选对应的那份。
+-->
 <resources>
-    <!-- 品牌色 -->
+    <!-- 品牌色（两种模式下相同） -->
     <color name="brand_blue">#FF4D6BFE</color>
     <color name="brand_blue_dark">#FF3B55D9</color>
+    <color name="code_green">#FF2E7D32</color>
 
     <!-- 阅读器配色（与 assets/web/css/base.css 里的变量保持一致） -->
-    <color name="reader_bg">#FF1B1C1F</color>
-    <color name="reader_bg_elevated">#FF222327</color>
-    <color name="reader_text">#FFE6E6E6</color>
-    <color name="reader_text_secondary">#FFA8ABB2</color>
-    <color name="code_green">#FF98C379</color>
+    <color name="reader_bg">#FFFFFFFF</color>
+    <color name="reader_bg_elevated">#FFF6F7F9</color>
+    <color name="reader_text">#FF1B1C1F</color>
+    <color name="reader_text_secondary">#FF6B7280</color>
+    <color name="divider">#FFE7E8EC</color>
 
-    <!-- 浅色模式备用（下一阶段使用） -->
-    <color name="reader_bg_light">#FFFFFFFF</color>
-    <color name="reader_text_light">#FF1B1C1F</color>
-
-    <!-- 模板保留 -->
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 </resources>

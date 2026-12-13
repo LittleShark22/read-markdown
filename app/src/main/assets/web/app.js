@@ -162,6 +162,11 @@
     }
   }
 
+  /* 深浅色：Android 侧切换主题时调用，颜色全部由 base.css 的 CSS 变量接管 */
+  window.setTheme = function (name) {
+    document.documentElement.setAttribute("data-theme", name === "light" ? "light" : "dark");
+  };
+
   /* Android 侧调用的入口 */
   window.renderMarkdown = function (markdown) {
     var html;

@@ -23,7 +23,7 @@
   height: 38px;
   padding: 0 10px 0 14px;
   background: var(--code-header);
-  border-bottom: 1px solid rgba(0, 0, 0, 0.22);
+  border-bottom: 1px solid var(--code-head-border);
 }
 
 .code-lang {
@@ -48,12 +48,12 @@
 }
 
 .copy-btn:active {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--copy-active-bg);
   color: var(--text);
 }
 
 .copy-btn.copied {
-  color: #98c379;
+  color: var(--copied-text);
 }
 
 /* ---------- 代码区 ---------- */
@@ -88,7 +88,7 @@
   font-size: 0.86em;
   color: var(--inline-code-text);
   background: var(--inline-code-bg);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--inline-code-border);
   border-radius: 5px;
   padding: 1px 6px;
   white-space: nowrap;

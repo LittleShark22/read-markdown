@@ -1,24 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  全应用只有一个主题，浅色/深色靠 DayNight 自动切换：
+    values/        → 浅色（默认）
+    values-night/  → 深色
+  颜色和系统栏明暗都写在上面两个目录的资源里，这里只做引用，
+  所以增删配色不需要改这个文件。
+-->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- 浅色主题：颜色方案待定，暂用中性配色占位 -->
+
     <style name="Theme.ReadMarkdown" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">@color/brand_blue</item>
         <item name="colorPrimaryVariant">@color/brand_blue_dark</item>
         <item name="colorOnPrimary">@color/white</item>
-        <item name="colorSecondary">@color/code_green</item>
-        <item name="colorOnSecondary">@color/black</item>
+        <item name="colorSecondary">@color/brand_blue</item>
+        <item name="colorOnSecondary">@color/white</item>
 
-        <item name="colorSurface">@color/reader_bg_light</item>
-        <item name="colorOnSurface">@color/reader_text_light</item>
-        <item name="android:colorBackground">@color/reader_bg_light</item>
-        <item name="android:windowBackground">@color/reader_bg_light</item>
+        <!-- 新版系统里状态栏会被系统接管，但旧版本和部分 ROM 会拿这个颜色当状态栏底色，
+             不写的话会露出 Material 默认的紫色 -->
+        <item name="colorPrimaryDark">@color/reader_bg</item>
+
+        <item name="colorSurface">@color/reader_bg_elevated</item>
+        <item name="colorOnSurface">@color/reader_text</item>
+        <item name="android:colorBackground">@color/reader_bg</item>
+        <item name="android:windowBackground">@color/reader_bg</item>
 
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">@color/reader_bg_light</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:navigationBarColor">@color/reader_bg</item>
+        <item name="android:windowLightNavigationBar">@bool/light_system_bars</item>
 
-        <item name="android:textColorPrimary">@color/reader_text_light</item>
+        <item name="android:textColorPrimary">@color/reader_text</item>
         <item name="android:textColorSecondary">@color/reader_text_secondary</item>
     </style>
+
 </resources>

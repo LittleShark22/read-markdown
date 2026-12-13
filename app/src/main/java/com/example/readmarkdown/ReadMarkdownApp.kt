@@ -2,12 +2,13 @@ package com.example.readmarkdown
 
 import android.app.Application
 import androidx.appcompat.app.AppCompatDelegate
+import com.example.readmarkdown.data.ThemePrefs
 
 class ReadMarkdownApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // 当前阶段只做深色模式，强制固定，不跟随系统
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+        // 在界面创建之前定好用浅色还是深色，避免启动时闪一下
+        AppCompatDelegate.setDefaultNightMode(ThemePrefs.nightMode(this))
     }
 }

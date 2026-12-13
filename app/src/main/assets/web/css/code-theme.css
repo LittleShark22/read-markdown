@@ -1,16 +1,18 @@
 /* =====================================================================
-   code-theme-dark.css —— 代码高亮配色（深色）
-   基于 One Dark Pro 的色板，接近 DeepSeek 网页版的观感。
+   code-theme.css —— 代码高亮配色
 
-   说明：highlight.js 是按「词法 token 类型」上色的（关键字、字符串、
-   注释、数字……），所以这一套配色**同时覆盖所有语言**，不需要为
-   Java / JSON / C++ 各写一份。
+   highlight.js 是按「词法 token 类型」上色的（关键字、字符串、注释、
+   数字……），所以这一套配色**同时覆盖所有语言**，不需要为 Java / JSON /
+   C++ 各写一份。
+
+   具体色值不写在这里，而是取 base.css 里的 --syn-* 变量：
+   深色一套（One Dark Pro 系），浅色一套（GitHub Light 系），换主题自动切换。
    ===================================================================== */
 
 /* 注释 */
 .hljs-comment,
 .hljs-quote {
-  color: #7f848e;
+  color: var(--syn-comment);
   font-style: italic;
 }
 
@@ -20,33 +22,32 @@
 .hljs-literal,
 .hljs-doctag,
 .hljs-formula {
-  color: #c678dd;
+  color: var(--syn-keyword);
 }
 
 /* 字符串、正则、新增行 */
 .hljs-string,
 .hljs-regexp,
 .hljs-addition,
-.hljs-attribute,
 .hljs-meta .hljs-string {
-  color: #98c379;
+  color: var(--syn-string);
 }
 
 /* 数字、常量、属性名（JSON 的 key 也走这里） */
 .hljs-number,
 .hljs-attr,
-.hljs-template-variable,
 .hljs-variable,
+.hljs-template-variable,
 .hljs-selector-attr,
 .hljs-selector-pseudo {
-  color: #d19a66;
+  color: var(--syn-number);
 }
 
 /* 函数名、方法名 */
 .hljs-title,
 .hljs-title.function_,
 .hljs-section {
-  color: #61afef;
+  color: var(--syn-function);
 }
 
 /* 类型、类名、内置对象 */
@@ -54,7 +55,7 @@
 .hljs-type,
 .hljs-built_in,
 .hljs-builtin-name {
-  color: #e5c07b;
+  color: var(--syn-type);
 }
 
 /* 运算符、符号 */
@@ -64,31 +65,30 @@
 .hljs-link,
 .hljs-selector-id,
 .hljs-selector-class {
-  color: #56b6c2;
+  color: var(--syn-operator);
 }
 
 /* 标签名、属性名（HTML/XML） */
 .hljs-name,
-.hljs-tag,
-.hljs-attr {
-  color: #e06c75;
+.hljs-tag {
+  color: var(--syn-tag);
 }
 
 /* 预处理器、宏、注解 */
 .hljs-meta,
 .hljs-meta .hljs-keyword {
-  color: #61afef;
+  color: var(--syn-meta);
 }
 
 /* 变量、参数 */
 .hljs-params,
 .hljs-subst {
-  color: #abb2bf;
+  color: var(--code-text);
 }
 
 /* 删除行（diff） */
 .hljs-deletion {
-  color: #e06c75;
+  color: var(--syn-deleted);
 }
 
 /* 强调 */
