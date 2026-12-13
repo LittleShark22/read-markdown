@@ -68,9 +68,11 @@ class MarkdownRenderer(
         webView.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = true          // 必须开，否则读不了 file:///android_asset/
-            textZoom = 100
-            setSupportZoom(false)
-            builtInZoomControls = false
+            // 跟随系统字号：WebView 默认固定 100%，读长文的人往往把系统字号调大了
+            textZoom = systemTextZoom()
+            // 允许双指缩放（页面里已经禁用了双击放大，缩放只影响查看，不改版面）
+            setSupportZoom(true)
+            builtInZoomControls = true
             displayZoomControls = false
         }
 
@@ -162,6 +164,36 @@ class MarkdownRenderer(
     fun setNightMode(isNight: Boolean) {
         nightMode = isNight
         applyTheme()
+    }
+
+    /**
+     * 系统字号 → WebView 的文字缩放百分比。
+     *
+     * 1.0 是系统默认字号，对应 100%；限制在 85%~200% 之间，
+     * 太小看不清、太大一屏放不下几个字，两个极端都没意义。
+     */
+    private fun systemTextZoom(): Int {
+        val scale = appContext.resources.configuration.fontScale
+        return (scale * 100).toInt().coerceIn(85, 200)
+    }
+
+    /**
+     * 应用退到后台时冻结页面。
+     *
+     * 页面里只有阅读用的静态内容，没必要在后台继续跑定时器和动画；
+     * pauseTimers 是进程级的，本应用只有一个 WebView，不会误伤别人。
+     */
+    fun pause() {
+        if (destroyed) return
+        webView.onPause()
+        webView.pauseTimers()
+    }
+
+    /** 回到前台：恢复页面里的定时器。 */
+    fun resume() {
+        if (destroyed) return
+        webView.resumeTimers()
+        webView.onResume()
     }
 
     /** 渲染一段 Markdown。页面还没加载完就先存着，加载完自动补渲染。 */

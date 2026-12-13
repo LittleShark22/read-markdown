@@ -1,13 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 11 及以下的备份规则（API 31+ 走 data_extraction_rules.xml）。
+
+  最近打开列表里存的是 content:// URI，它绑定的是「这台设备上这个应用的授权」，
+  备份到别的设备后那些地址一定打不开，恢复出来只会是一串点不动的记录，
+  所以只排除这一份 SharedPreferences，其余设置照常备份。
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="sharedpref" path="recent_files.xml" />
 </full-backup-content>

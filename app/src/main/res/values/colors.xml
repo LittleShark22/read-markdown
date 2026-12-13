@@ -19,6 +19,5 @@
     <color name="reader_text_tertiary">#FF8B949E</color>
     <color name="divider">#FFE7E8EC</color>
 
-    <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 </resources>

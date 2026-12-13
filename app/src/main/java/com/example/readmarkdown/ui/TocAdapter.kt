@@ -4,6 +4,7 @@ import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.example.readmarkdown.R
 import com.example.readmarkdown.databinding.ItemTocBinding
 import com.example.readmarkdown.reader.Toc
 import com.example.readmarkdown.reader.TocItem
@@ -33,7 +34,8 @@ class TocAdapter(
         val depth = toc.depthOf(item)
         val density = holder.itemView.resources.displayMetrics.density
 
-        holder.binding.tocText.text = item.text.ifBlank { "（无标题）" }
+        val context = holder.itemView.context
+        holder.binding.tocText.text = item.text.ifBlank { context.getString(R.string.toc_untitled) }
         holder.binding.tocText.setTextSize(
             TypedValue.COMPLEX_UNIT_SP,
             when (depth) {
@@ -42,7 +44,8 @@ class TocAdapter(
                 else -> 13f
             }
         )
-        holder.binding.tocText.setPadding(
+        // 用相对内边距：RTL 语言下缩进要跟着镜像
+        holder.binding.tocText.setPaddingRelative(
             ((20 + depth * 16) * density).toInt(),
             0,
             (20 * density).toInt(),

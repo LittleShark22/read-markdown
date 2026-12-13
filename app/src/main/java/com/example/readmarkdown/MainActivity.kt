@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.Menu
@@ -69,6 +70,9 @@ class MainActivity : AppCompatActivity() {
 
     /** 加载时文件的元数据，用来判断文件在这期间有没有被别的应用改过 */
     private var loadedStamp: FileStamp? = null
+
+    /** 上次查文件元数据的时间（uptime），用于节流 */
+    private var lastStampCheckAt = 0L
 
     /** 当前文档最新的阅读位置（滚动停下 1 秒由页面报上来，只在内存里） */
     private var lastPosition: ReadingPosition? = null
@@ -165,6 +169,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 回到前台再恢复页面里的定时器和渲染，省电、也能让切后台的页面及时冻结
+        renderer.resume()
         // 用户可能刚从系统设置里打开「所有文件访问」回来
         onPathPermissionMaybeChanged()
         // 文件可能在别的应用里被改过：只在元数据变了的时候提示
@@ -175,6 +181,12 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         // 离开界面前把位置记下来。滚动过程中的位置只在内存里，这里才落盘
         persistPosition()
+    }
+
+    override fun onStop() {
+        // 放到 onStop 才冻结页面：onPause 里还要读一次位置，暂停太早回调可能回不来
+        renderer.pause()
+        super.onStop()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -229,9 +241,12 @@ class MainActivity : AppCompatActivity() {
     private fun setUpRecentList() {
         recentAdapter = RecentAdapter(
             onItemClick = { file -> openRecent(file) },
-            onDetails = { file -> showDetails(file) }
+            onDetails = { file -> showDetails(file) },
+            onLongPress = { file -> confirmForgetRecent(file) }
         )
         binding.recentList.layoutManager = LinearLayoutManager(this)
+        // 行高固定，列表更新时不用反复测量
+        binding.recentList.setHasFixedSize(true)
         binding.recentList.adapter = recentAdapter
     }
 
@@ -621,6 +636,10 @@ class MainActivity : AppCompatActivity() {
     private fun checkForExternalChange() {
         val uri = currentUri ?: return
         val stamp = loadedStamp ?: return
+        // 刚打开文档时会连着走 onStart/onResume，几次检查都是同一个时间点，1 秒内不重复查
+        val now = SystemClock.uptimeMillis()
+        if (now - lastStampCheckAt < STAMP_CHECK_INTERVAL_MS) return
+        lastStampCheckAt = now
         Thread {
             val info = runCatching { resolver.resolve(Uri.parse(uri)) }.getOrNull()
             // URI 失效（文件被外部程序整体替换过）时，退化成直接看文件本身
@@ -730,6 +749,19 @@ class MainActivity : AppCompatActivity() {
     /** 文件已经打不开：删记录，界面按 [forgetRecent] 的规则调整。 */
     private fun removeMissingRecent(uri: Uri) = forgetRecent(uri)
 
+    /** 长按最近条目：确认之后把这条记录删掉（文件本身不动）。 */
+    private fun confirmForgetRecent(file: RecentFile) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.forget_recent_title)
+            .setMessage(getString(R.string.forget_recent_message, file.name))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.details_remove_record) { _, _ ->
+                forgetRecent(Uri.parse(file.uri))
+                Toast.makeText(this, R.string.record_removed, Toast.LENGTH_SHORT).show()
+            }
+            .show()
+    }
+
     private fun clearRecents() {
         // 列表清空之后主界面也要回到引导页，所以当前这篇同样不再需要读权限
         recentStore.all().forEach { file -> releasePersistablePermission(Uri.parse(file.uri)) }
@@ -818,6 +850,9 @@ class MainActivity : AppCompatActivity() {
 
         /** 页面回传的恢复结果：上次的锚点在改过的文档里找不到了 */
         const val MODE_TOP_MISS = "top-miss"
+
+        /** 同一次回到前台可能连走几轮 onStart/onResume，元数据检查 1 秒内只做一次 */
+        const val STAMP_CHECK_INTERVAL_MS = 1000L
 
         val OPEN_MIME_TYPES = arrayOf("text/*", "application/octet-stream")
     }

@@ -38,6 +38,11 @@
       .replace(/>/g, "&gt;");
   }
 
+  /* 自动识别语言的预算：单块 8000 字符、整篇累计 40000 字符，超出就按纯文本显示 */
+  var AUTO_HIGHLIGHT_MAX_CHARS = 8000;
+  var AUTO_HIGHLIGHT_TOTAL_BUDGET = 40000;
+  var autoHighlightBudget = AUTO_HIGHLIGHT_TOTAL_BUDGET;
+
   /* 取出 ```java 这种围栏标注的语言 */
   function languageOf(codeEl) {
     for (var i = 0; i < codeEl.classList.length; i++) {
@@ -65,7 +70,13 @@
       return escapeHtml(rawText);
     }
 
-    // 没写语言：让 highlight.js 自己猜
+    // 没写语言：让 highlight.js 自己猜。
+    // 自动识别要把所有语言都试一遍，是渲染大文档时最贵的一步：
+    // 超长片段和高亮次数超额之后就不再猜，直接按纯文本显示（能读，只是没颜色）。
+    if (rawText.length > AUTO_HIGHLIGHT_MAX_CHARS || autoHighlightBudget <= 0) {
+      return escapeHtml(rawText);
+    }
+    autoHighlightBudget -= rawText.length;
     try {
       return hljs.highlightAuto(rawText).value;
     } catch (e) {
@@ -404,6 +415,8 @@
     var started = performance.now();
     // 渲染 + 恢复期间的滚动不是用户操作，先暂停上报
     positionEnabled = false;
+    // 每次渲染重置自动识别语言的预算
+    autoHighlightBudget = AUTO_HIGHLIGHT_TOTAL_BUDGET;
     var html;
     try {
       html = marked.parse(markdown, { gfm: true, breaks: false });

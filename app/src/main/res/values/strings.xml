@@ -59,6 +59,8 @@
     <string name="details_copy_path">复制路径</string>
     <string name="details_remove_record">删除记录</string>
     <string name="record_removed">已从最近打开中移除</string>
+    <string name="forget_recent_title">删除这条记录？</string>
+    <string name="forget_recent_message">「%1$s」会从最近打开里移除，文件本身不受影响。</string>
     <string name="details_close">关闭</string>
     <string name="path_copied">路径已复制</string>
 
@@ -71,6 +73,7 @@
 
     <!-- 目录 -->
     <string name="toc_title">目录</string>
+    <string name="toc_untitled">（无标题）</string>
     <string name="toc_empty">这篇文档没有标题</string>
     <string name="toc_not_ready">文档还在渲染，稍等一下</string>
 
