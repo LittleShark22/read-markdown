@@ -14,8 +14,10 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.example.readmarkdown.data.ReadingPosition
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /**
  * Markdown 渲染器。
@@ -24,7 +26,7 @@ import org.json.JSONObject
  *   1. 初始化 WebView 设置
  *   2. 把浅色 / 深色选择告诉页面
  *   3. 把 Markdown 文本传给页面的 window.renderMarkdown()
- *   4. 接住页面发来的"复制代码"和引导页按钮的请求
+ *   4. 接住页面发来的"复制代码"、引导页按钮、阅读位置上报
  */
 @SuppressLint("SetJavaScriptEnabled")
 class MarkdownRenderer(
@@ -35,7 +37,11 @@ class MarkdownRenderer(
     /** 页面渲染完、标题收集好之后回调（引导页会回调一个空目录）。 */
     private val onToc: (Toc) -> Unit = {},
     /** WebView 渲染进程被系统回收（通常是文档太大）时回调，避免整个应用跟着崩。 */
-    private val onRendererGone: () -> Unit = {}
+    private val onRendererGone: () -> Unit = {},
+    /** 滚动停下 1 秒后上报的最新阅读位置（只进内存，落盘由外部决定）。 */
+    private val onPosition: (ReadingPosition) -> Unit = {},
+    /** 渲染后恢复位置的结果：mode = exact / anchor / ratio / top。 */
+    private val onPositionRestored: (String, Boolean) -> Unit = { _, _ -> }
 ) {
 
     private val appContext = context.applicationContext
@@ -43,7 +49,8 @@ class MarkdownRenderer(
     private var pageReady = false
     private var nightMode = true
     private var pendingMarkdown: String? = null
-    private var pendingScrollRatio: Double? = null
+    private var pendingPosition: ReadingPosition? = null
+    private var pendingExact = false
     private var pendingWelcome = false
     private var renderStartedAt = 0L
 
@@ -63,7 +70,14 @@ class MarkdownRenderer(
 
         // 页面里的按钮通过 ReaderBridge 回调 Kotlin
         webView.addJavascriptInterface(
-            PageBridge(appContext, onOpenFile, onOpenSample, ::handleToc),
+            PageBridge(
+                context = appContext,
+                onOpenFile = onOpenFile,
+                onOpenSample = onOpenSample,
+                onToc = ::handleToc,
+                onPosition = onPosition,
+                onRestored = onPositionRestored
+            ),
             BRIDGE_NAME
         )
 
@@ -73,10 +87,11 @@ class MarkdownRenderer(
                 pageReady = true
                 applyTheme()
                 pendingMarkdown?.let { markdown ->
-                    val ratio = pendingScrollRatio
+                    val position = pendingPosition
+                    val exact = pendingExact
                     pendingMarkdown = null
-                    pendingScrollRatio = null
-                    evaluate(markdown, ratio)
+                    pendingPosition = null
+                    evaluate(markdown, position, exact)
                 }
                 if (pendingWelcome) {
                     pendingWelcome = false
@@ -123,13 +138,14 @@ class MarkdownRenderer(
     }
 
     /** 渲染一段 Markdown。页面还没加载完就先存着，加载完自动补渲染。 */
-    fun render(markdown: String, scrollRatio: Double? = null) {
+    fun render(markdown: String, position: ReadingPosition? = null, exact: Boolean = false) {
         pendingWelcome = false
         if (pageReady) {
-            evaluate(markdown, scrollRatio)
+            evaluate(markdown, position, exact)
         } else {
             pendingMarkdown = markdown
-            pendingScrollRatio = scrollRatio
+            pendingPosition = position
+            pendingExact = exact
         }
     }
 
@@ -142,14 +158,14 @@ class MarkdownRenderer(
         )
     }
 
-    /** 读当前阅读位置（0~1）。读不到就回调 0，不影响刷新。 */
-    fun currentScrollRatio(onResult: (Double) -> Unit) {
+    /** 读当前阅读位置。读不到（页面没准备好）就回调 null。 */
+    fun currentPosition(onResult: (ReadingPosition?) -> Unit) {
         if (!pageReady) {
-            onResult(0.0)
+            onResult(null)
             return
         }
-        webView.evaluateJavascript("window.getScrollRatio();") { value ->
-            onResult(value?.trim('"')?.toDoubleOrNull() ?: 0.0)
+        webView.evaluateJavascript("JSON.stringify(window.getReadingPosition());") { value ->
+            onResult(parsePositionResult(value))
         }
     }
 
@@ -177,12 +193,20 @@ class MarkdownRenderer(
         webView.evaluateJavascript("window.setTheme('$name');", null)
     }
 
-    private fun evaluate(markdown: String, scrollRatio: Double?) {
+    private fun evaluate(markdown: String, position: ReadingPosition?, exact: Boolean) {
         // JSONObject.quote 负责把文本安全地变成 JS 字符串字面量
-        val ratio = scrollRatio ?: 0.0
+        val positionJson = position?.let { JSONObject.quote(it.toJson().toString()) } ?: "null"
         renderStartedAt = SystemClock.uptimeMillis()
-        val script = "window.renderMarkdown(${JSONObject.quote(markdown)}, $ratio);"
+        val script =
+            "window.renderMarkdown(${JSONObject.quote(markdown)}, $positionJson, $exact);"
         webView.evaluateJavascript(script, null)
+    }
+
+    /** evaluateJavascript 返回的是 JSON 编码过的字符串（带引号、内部转义），先解一层 */
+    private fun parsePositionResult(raw: String?): ReadingPosition? {
+        if (raw.isNullOrBlank() || raw == "null") return null
+        val json = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull() ?: return null
+        return ReadingPosition.fromJson(json)
     }
 
     /** 目录回来 = 解析、消毒、排版都做完了，顺手记一下耗时。 */
@@ -202,7 +226,9 @@ class MarkdownRenderer(
         private val context: Context,
         private val onOpenFile: () -> Unit,
         private val onOpenSample: () -> Unit,
-        private val onToc: (Toc) -> Unit
+        private val onToc: (Toc) -> Unit,
+        private val onPosition: (ReadingPosition) -> Unit,
+        private val onRestored: (String, Boolean) -> Unit
     ) {
 
         private val mainHandler = Handler(Looper.getMainLooper())
@@ -239,6 +265,19 @@ class MarkdownRenderer(
                 )
             }
             mainHandler.post { onToc(toc) }
+        }
+
+        /** 滚动停下后上报的位置：{"ratio":0.31,"anchor":"...","anchorIndex":0,...} */
+        @JavascriptInterface
+        fun onPositionChange(json: String) {
+            val position = ReadingPosition.fromJson(json) ?: return
+            mainHandler.post { onPosition(position) }
+        }
+
+        /** 渲染后恢复位置的结果，mode = exact / anchor / ratio / top */
+        @JavascriptInterface
+        fun onPositionRestored(mode: String, hadPosition: Boolean) {
+            mainHandler.post { onRestored(mode, hadPosition) }
         }
 
         private fun parseToc(json: String): Toc {

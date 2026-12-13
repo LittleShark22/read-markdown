@@ -82,4 +82,5 @@
     <string name="file_too_large_title">文档太大</string>
     <string name="file_too_large_message">「%1$s」约 %2$.1f MB，超过当前版本 %3$d MB 的渲染上限，暂时打不开。\n\n超过这个体积时排版会把渲染进程的内存吃满，导致应用被系统强制退出。</string>
     <string name="render_gone">渲染内存不足，已退出当前文档</string>
+    <string name="position_reset">文件改动较大，已回到顶部</string>
 </resources>
