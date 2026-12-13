@@ -89,6 +89,11 @@ class MainActivity : AppCompatActivity() {
         setSupportActionBar(binding.toolbar)
         setUpToolbarTitle()
 
+        // 工具栏是浮在 WebView 上面的，布局完成后再把它的高度告诉网页
+        binding.toolbar.post {
+            if (!isFinishing) renderer.setAppBarHeight(binding.toolbar.height)
+        }
+
         renderer = MarkdownRenderer(
             context = this,
             webView = binding.webview,

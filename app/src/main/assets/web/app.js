@@ -11,6 +11,17 @@
 
   var content = document.getElementById("content");
 
+  /* 工具栏浮在网页上面（见 activity_main.xml），高度由 Android 侧传进来。
+     正文用 CSS 变量 --app-bar 自己避开它，读位置时也要把这部分算进去。 */
+  var APP_BAR = 0;
+
+  window.setAppBarHeight = function (px) {
+    var value = Number(px);
+    if (!isFinite(value) || value < 0) value = 0;
+    APP_BAR = Math.round(value);
+    document.documentElement.style.setProperty("--app-bar", APP_BAR + "px");
+  };
+
   /* 语言代码 → 卡片上显示的名字 */
   var LANG_LABELS = {
     js: "JavaScript", javascript: "JavaScript", mjs: "JavaScript",
@@ -1088,10 +1099,12 @@
     if (!headingEls.length) return position;
 
     // 找屏幕顶部上方最近的标题（第一个标题之前的正文就没有锚点，只剩比例）
+    // 顶部那段被工具栏盖住了，参照点往下让出 APP_BAR
     var limit = 60;
+    var top = window.scrollY + APP_BAR;
     var chosen = -1;
     for (var i = 0; i < headingEls.length; i++) {
-      if (documentTop(headingEls[i].el) <= window.scrollY + limit) {
+      if (documentTop(headingEls[i].el) <= top + limit) {
         chosen = i;
       } else {
         break;
@@ -1108,7 +1121,7 @@
     position.anchor = headingEls[chosen].text;
     position.anchorIndex = headingEls[chosen].sameTextIndex;
     position.anchorOffset = span > 0
-      ? Math.min(1, Math.max(0, (window.scrollY - start) / span))
+      ? Math.min(1, Math.max(0, (top - start) / span))
       : 0;
     return position;
   };
@@ -1166,7 +1179,8 @@
       ? documentTop(headingEls[index + 1].el)
       : document.documentElement.scrollHeight;
     var offset = typeof position.anchorOffset === "number" ? position.anchorOffset : 0;
-    window.scrollTo(0, Math.round(start + (end - start) * offset));
+    // 减去工具栏高度：让那一节的开头顶在工具栏下面，而不是被它挡住
+    window.scrollTo(0, Math.max(0, Math.round(start + (end - start) * offset - APP_BAR)));
     return "anchor";
   };
 

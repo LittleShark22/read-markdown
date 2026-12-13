@@ -2,7 +2,8 @@
 <!--
   界面结构：
     DrawerLayout
-      ├─ 主内容：MaterialToolbar + WebView（Markdown 的排版全在 assets/web/ 里完成）
+      ├─ 主内容：WebView 铺满，MaterialToolbar 浮在它上面
+      │    （页面用 CSS 变量 app-bar 自己留出工具栏的高度，所以显隐工具栏都不会让网页重排）
       └─ 侧边栏：最近打开的文件列表 + 底部深色模式开关
   侧边栏从左边滑出，也可以点左上角的三道杠打开。
 -->
@@ -15,27 +16,33 @@
     android:fitsSystemWindows="true">
 
     <!-- ==================== 主内容 ==================== -->
-    <LinearLayout
+    <!--
+      WebView 铺满整块内容区、工具栏浮在它上面：
+      全屏查看时需要把工具栏藏起来，如果两者是上下排列的，
+      一藏工具栏 WebView 就会变大、网页跟着重排跳一下。
+      改用浮层之后隐显工具栏完全不改变 WebView 的尺寸。
+    -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="match_parent">
+
+        <WebView
+            android:id="@+id/webview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/reader_bg" />
 
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
             android:background="@color/reader_bg"
+            android:elevation="2dp"
+            android:layout_gravity="top"
             app:titleTextColor="@color/reader_text"
             app:subtitleTextColor="@color/reader_text_secondary" />
 
-        <WebView
-            android:id="@+id/webview"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:background="@color/reader_bg" />
-
-    </LinearLayout>
+    </FrameLayout>
 
     <!-- ==================== 侧边栏 ==================== -->
     <LinearLayout

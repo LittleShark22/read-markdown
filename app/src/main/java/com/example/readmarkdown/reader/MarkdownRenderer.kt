@@ -60,6 +60,8 @@ class MarkdownRenderer(
     private var loadFailed = false
 
     private var nightMode = true
+    /** 工具栏高度（CSS px），网页用它给正文留白 */
+    private var appBarCssPx = 0
     private var pendingMarkdown: String? = null
     private var pendingPosition: ReadingPosition? = null
     private var pendingExact = false
@@ -109,6 +111,7 @@ class MarkdownRenderer(
                 if (destroyed || loadFailed) return
                 pageReady = true
                 applyTheme()
+                applyAppBarHeight()
                 pendingMarkdown?.let { markdown ->
                     val position = pendingPosition
                     val exact = pendingExact
@@ -279,6 +282,25 @@ class MarkdownRenderer(
         if (destroyed || !pageReady) return
         val name = if (nightMode) "dark" else "light"
         webView.evaluateJavascript("window.setTheme('$name');", null)
+    }
+
+    /**
+     * 把工具栏的高度告诉网页。
+     *
+     * 工具栏是浮在 WebView 上面的（见 activity_main.xml），全屏查看时把它藏起来
+     * 不会改变 WebView 的尺寸，网页就不会重排；代价是正文得自己让出这块高度，
+     * 所以这里传过去，页面用 CSS 变量 --app-bar 处理。
+     */
+    fun setAppBarHeight(px: Int) {
+        if (destroyed) return
+        val density = webView.resources.displayMetrics.density.takeIf { it > 0f } ?: 1f
+        appBarCssPx = Math.round(px / density)
+        applyAppBarHeight()
+    }
+
+    private fun applyAppBarHeight() {
+        if (destroyed || !pageReady) return
+        webView.evaluateJavascript("window.setAppBarHeight($appBarCssPx);", null)
     }
 
     private fun evaluate(markdown: String, position: ReadingPosition?, exact: Boolean) {
