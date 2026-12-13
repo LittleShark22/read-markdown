@@ -78,14 +78,15 @@ class DocumentResolver(private val resolver: ContentResolver) {
     private fun mediaPath(docId: String): String? {
         val parts = docId.split(':', limit = 2)
         if (parts.size != 2) return null
-        val collection = when (parts[0]) {
-            "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-            "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-            "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-            "downloads" -> MediaStore.Downloads.EXTERNAL_CONTENT_URI
-            else -> return null
+        return when (parts[0]) {
+            "image" -> queryDataColumn(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, parts[1])
+            "video" -> queryDataColumn(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, parts[1])
+            "audio" -> queryDataColumn(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, parts[1])
+            "downloads" -> queryDataColumn(MediaStore.Downloads.EXTERNAL_CONTENT_URI, parts[1])
+            // 非媒体文件（.md 之类）会被媒体库当作普通文档，编号落在 Files 集合里
+            "document" -> queryDataColumn(MediaStore.Files.getContentUri("external"), parts[1])
+            else -> null
         }
-        return queryDataColumn(collection, parts[1])
     }
 
     /** MediaStore 的 `_data` 就是绝对路径。虽然被标记为废弃，但这里是唯一能问到的来源。 */
