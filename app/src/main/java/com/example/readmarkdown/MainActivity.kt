@@ -322,11 +322,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun clearRecents() {
-        recentStore.all().forEach { file ->
-            if (currentUri != file.uri) releasePersistablePermission(Uri.parse(file.uri))
-        }
+        // 列表清空之后主界面也要回到引导页，所以当前这篇同样不再需要读权限
+        recentStore.all().forEach { file -> releasePersistablePermission(Uri.parse(file.uri)) }
         recentStore.clear()
         refreshRecents()
+        showWelcome()
+        binding.drawerLayout.closeDrawers()
         Toast.makeText(this, R.string.recents_cleared, Toast.LENGTH_SHORT).show()
     }
 
