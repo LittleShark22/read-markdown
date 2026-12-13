@@ -1,9 +1,10 @@
 package com.example.readmarkdown
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -13,11 +14,15 @@ import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.GravityCompat
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.example.readmarkdown.data.DocumentInfo
+import com.example.readmarkdown.data.DocumentResolver
 import com.example.readmarkdown.data.RecentFile
 import com.example.readmarkdown.data.RecentFilesStore
 import com.example.readmarkdown.data.ThemePrefs
 import com.example.readmarkdown.databinding.ActivityMainBinding
+import com.example.readmarkdown.databinding.DialogFileDetailsBinding
 import com.example.readmarkdown.reader.MarkdownRenderer
+import com.example.readmarkdown.ui.Formats
 import com.example.readmarkdown.ui.RecentAdapter
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.io.IOException
@@ -28,6 +33,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var renderer: MarkdownRenderer
     private lateinit var recentStore: RecentFilesStore
     private lateinit var recentAdapter: RecentAdapter
+    private lateinit var resolver: DocumentResolver
+
+    /** 正在后台给老条目补路径，避免重复起线程 */
+    private var resolvingPaths = false
 
     /** 当前正在看的文件；null 表示看的是内置示例 */
     private var currentUri: String? = null
@@ -49,6 +58,7 @@ class MainActivity : AppCompatActivity() {
         renderer.setNightMode(ThemePrefs.isDark(this))
 
         recentStore = RecentFilesStore(this)
+        resolver = DocumentResolver(contentResolver)
         setUpDrawer()
         setUpRecentList()
         setUpThemeSwitch()
@@ -59,7 +69,8 @@ class MainActivity : AppCompatActivity() {
             loadUri(
                 Uri.parse(restoredUri),
                 knownName = savedInstanceState.getString(KEY_TITLE),
-                fromRecent = true
+                fromRecent = true,
+                countAsOpen = false
             )
         } else {
             loadSample()
@@ -110,7 +121,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setUpRecentList() {
-        recentAdapter = RecentAdapter { file -> openRecent(file) }
+        recentAdapter = RecentAdapter(
+            onItemClick = { file -> openRecent(file) },
+            onDetails = { file -> showDetails(file) }
+        )
         binding.recentList.layoutManager = LinearLayoutManager(this)
         binding.recentList.adapter = recentAdapter
     }
@@ -120,6 +134,32 @@ class MainActivity : AppCompatActivity() {
         val files = recentStore.all()
         recentAdapter.submit(files)
         binding.recentEmpty.visibility = if (files.isEmpty()) View.VISIBLE else View.GONE
+        backfillPaths(files)
+    }
+
+    /**
+     * 早先的记录只存了地址。这里在后台把路径补上，补完刷新一次列表。
+     * 解析不出来的（第三方 provider）就一直是「位置未知」，不会再反复重试。
+     */
+    private fun backfillPaths(files: List<RecentFile>) {
+        val missing = files.filter { it.path.isNullOrEmpty() }
+        if (missing.isEmpty() || resolvingPaths) return
+
+        resolvingPaths = true
+        Thread {
+            var changed = false
+            missing.forEach { file ->
+                val path = runCatching { resolver.resolve(Uri.parse(file.uri)).path }.getOrNull()
+                if (!path.isNullOrEmpty()) {
+                    recentStore.setPath(file.uri, path)
+                    changed = true
+                }
+            }
+            runOnUiThread {
+                resolvingPaths = false
+                if (changed && !isFinishing && !isDestroyed) refreshRecents()
+            }
+        }.start()
     }
 
     private fun openRecent(file: RecentFile) {
@@ -150,14 +190,22 @@ class MainActivity : AppCompatActivity() {
      *
      * @param knownName  已知的显示名（来自最近列表），省掉一次查询
      * @param fromRecent 是否从最近列表点进来的——是的话打不开就弹窗询问是否移除
+     * @param countAsOpen 是否算作一次「打开」。切主题、旋转屏幕会把当前文档重新加载一遍，
+     *                    那种情况不该刷新最近打开时间、也不该累加次数
      */
-    private fun loadUri(uri: Uri, knownName: String?, fromRecent: Boolean) {
+    private fun loadUri(
+        uri: Uri,
+        knownName: String?,
+        fromRecent: Boolean,
+        countAsOpen: Boolean = true
+    ) {
         Thread {
+            val info = runCatching { resolver.resolve(uri) }.getOrNull()
             val result = runCatching {
                 val text = contentResolver.openInputStream(uri)?.use { stream ->
                     stream.bufferedReader().use { it.readText() }
                 } ?: throw IOException(uri.toString())
-                Document(knownName ?: queryDisplayName(uri), stripBom(text))
+                Document(knownName ?: info?.name ?: fallbackName(uri), stripBom(text), info?.path)
             }
 
             runOnUiThread {
@@ -166,7 +214,7 @@ class MainActivity : AppCompatActivity() {
                     currentUri = uri.toString()
                     currentTitle = document.title
                     render(document.title, document.content)
-                    rememberRecent(uri, document.title)
+                    if (countAsOpen) rememberRecent(uri, document.title, document.path)
                     takePersistablePermission(uri)
                 }.onFailure { error ->
                     if (fromRecent) showMissingDialog(uri) else showError(error)
@@ -180,8 +228,8 @@ class MainActivity : AppCompatActivity() {
         renderer.render(markdown)
     }
 
-    private fun rememberRecent(uri: Uri, name: String) {
-        recentStore.add(uri.toString(), name)
+    private fun rememberRecent(uri: Uri, name: String, path: String?) {
+        recentStore.add(uri.toString(), name, path)
         refreshRecents()
     }
 
@@ -195,17 +243,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun queryDisplayName(uri: Uri): String {
-        val fallback = uri.lastPathSegment ?: getString(R.string.untitled)
-        return runCatching {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor ->
-                    if (!cursor.moveToFirst()) return@use null
-                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (index >= 0) cursor.getString(index) else null
-                }
-        }.getOrNull() ?: fallback
-    }
+    /** 问不到显示名时的兜底：地址最后一段，实在没有就用「未命名文档」。 */
+    private fun fallbackName(uri: Uri): String =
+        uri.lastPathSegment ?: getString(R.string.untitled)
 
     private fun stripBom(raw: String): String = raw.removePrefix("\uFEFF")
 
@@ -248,7 +288,54 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, getString(R.string.read_failed, reason), Toast.LENGTH_LONG).show()
     }
 
-    private data class Document(val title: String, val content: String)
+    // ---------------------------------------------------------------- 文件详情
+
+    /** 详情里的元数据要现查（文件可能已经被改动），所以先到后台问一遍再弹窗。 */
+    private fun showDetails(file: RecentFile) {
+        val uri = Uri.parse(file.uri)
+        Thread {
+            val info = runCatching { resolver.resolve(uri) }.getOrNull()
+            val readable = runCatching {
+                contentResolver.openInputStream(uri)?.use { true } ?: false
+            }.getOrDefault(false)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                showDetailsDialog(file, info, readable)
+            }
+        }.start()
+    }
+
+    private fun showDetailsDialog(file: RecentFile, info: DocumentInfo?, readable: Boolean) {
+        val dialogBinding = DialogFileDetailsBinding.inflate(layoutInflater)
+        val path = info?.path ?: file.path
+
+        dialogBinding.detailName.text = file.name
+        dialogBinding.detailPath.text = path ?: getString(R.string.details_path_unknown)
+        dialogBinding.detailSize.text = Formats.size(info?.sizeBytes)
+        dialogBinding.detailModified.text = Formats.dateTime(info?.lastModified ?: 0L)
+        dialogBinding.detailOpened.text = Formats.dateTime(file.openedAt)
+        dialogBinding.detailCount.text = getString(R.string.details_count_value, file.openCount)
+        dialogBinding.detailStatus.text = getString(
+            if (readable) R.string.details_status_ok else R.string.details_status_missing
+        )
+
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.details_title)
+            .setView(dialogBinding.root)
+            .setPositiveButton(R.string.details_close, null)
+        if (path != null) {
+            builder.setNeutralButton(R.string.details_copy_path) { _, _ -> copyPath(path) }
+        }
+        builder.show()
+    }
+
+    private fun copyPath(path: String) {
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(ClipData.newPlainText(getString(R.string.details_path), path))
+        Toast.makeText(this, R.string.path_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private data class Document(val title: String, val content: String, val path: String?)
 
     private companion object {
         const val KEY_URI = "state_uri"

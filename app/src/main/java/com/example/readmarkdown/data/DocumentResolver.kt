@@ -1,0 +1,108 @@
+package com.example.readmarkdown.data
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+
+/** 从 SAF 的 content:// 地址里能问出来的文件信息。path / size / lastModified 都可能拿不到。 */
+data class DocumentInfo(
+    val name: String?,
+    val path: String?,
+    val sizeBytes: Long?,
+    val lastModified: Long?
+)
+
+/**
+ * 把 content:// 地址翻译成「人看得懂的文件信息」。
+ *
+ * SAF 只承诺给我们一个文档 ID，并不承诺给真实路径，所以这里按 provider 分情况推：
+ * - 外部存储：`primary:Download/x.md` → `/storage/emulated/0/Download/x.md`（SD 卡是 `1A2B-3C4D:...`）
+ * - 下载：新版本给 `raw:/storage/...`，老版本给纯数字主键，得回头查 MediaStore
+ * - 媒体库：`image:1234` 这类，按类型查对应集合取 `_data`
+ *
+ * 别的 provider（网盘、第三方文件管理器）一律返回 null，界面显示「位置未知」。
+ */
+class DocumentResolver(private val resolver: ContentResolver) {
+
+    fun resolve(uri: Uri): DocumentInfo {
+        var name: String? = null
+        var size: Long? = null
+        var modified: Long? = null
+
+        runCatching {
+            resolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use
+                cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    .takeIf { it >= 0 }?.let { name = cursor.getString(it) }
+                cursor.getColumnIndex(OpenableColumns.SIZE)
+                    .takeIf { it >= 0 && !cursor.isNull(it) }?.let { size = cursor.getLong(it) }
+                cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    .takeIf { it >= 0 && !cursor.isNull(it) }?.let { modified = cursor.getLong(it) }
+            }
+        }
+
+        return DocumentInfo(name, pathOf(uri), size, modified)
+    }
+
+    private fun pathOf(uri: Uri): String? {
+        val authority = uri.authority ?: return null
+        val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+        return when (authority) {
+            AUTHORITY_EXTERNAL_STORAGE -> externalStoragePath(docId)
+            AUTHORITY_DOWNLOADS -> downloadPath(docId)
+            AUTHORITY_MEDIA -> mediaPath(docId)
+            else -> null
+        }
+    }
+
+    private fun externalStoragePath(docId: String): String? {
+        val parts = docId.split(':', limit = 2)
+        if (parts.size != 2) return null
+        val root = if (parts[0] == "primary") primaryVolume() else "/storage/${parts[0]}"
+        return if (parts[1].isEmpty()) root else "$root/${parts[1]}"
+    }
+
+    private fun downloadPath(docId: String): String? = when {
+        docId.startsWith("raw:") -> docId.removePrefix("raw:")
+        docId.startsWith("msf:") ->
+            queryDataColumn(MediaStore.Files.getContentUri("external"), docId.removePrefix("msf:"))
+        docId.toLongOrNull() != null ->
+            queryDataColumn(MediaStore.Downloads.EXTERNAL_CONTENT_URI, docId)
+        else -> null
+    }
+
+    private fun mediaPath(docId: String): String? {
+        val parts = docId.split(':', limit = 2)
+        if (parts.size != 2) return null
+        val collection = when (parts[0]) {
+            "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            "downloads" -> MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            else -> return null
+        }
+        return queryDataColumn(collection, parts[1])
+    }
+
+    /** MediaStore 的 `_data` 就是绝对路径。虽然被标记为废弃，但这里是唯一能问到的来源。 */
+    @Suppress("DEPRECATION")
+    private fun queryDataColumn(collection: Uri, id: String): String? = runCatching {
+        resolver.query(collection, arrayOf(MediaStore.MediaColumns.DATA), "_id=?", arrayOf(id), null)
+            ?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                cursor.getString(0)
+            }
+    }.getOrNull()
+
+    @Suppress("DEPRECATION")
+    private fun primaryVolume(): String = Environment.getExternalStorageDirectory().absolutePath
+
+    private companion object {
+        const val AUTHORITY_EXTERNAL_STORAGE = "com.android.externalstorage.documents"
+        const val AUTHORITY_DOWNLOADS = "com.android.providers.downloads.documents"
+        const val AUTHORITY_MEDIA = "com.android.providers.media.documents"
+    }
+}

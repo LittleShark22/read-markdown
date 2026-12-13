@@ -1,18 +1,22 @@
 package com.example.readmarkdown.ui
 
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import com.example.readmarkdown.R
 import com.example.readmarkdown.data.RecentFile
 import com.example.readmarkdown.databinding.ItemRecentBinding
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
-/** 侧边栏「最近打开」的列表适配器。 */
+/**
+ * 侧边栏「最近打开」的列表适配器。
+ *
+ * @param onItemClick 点条目 → 打开文件
+ * @param onDetails   点右侧详情按钮 → 看文件详情
+ */
 class RecentAdapter(
-    private val onItemClick: (RecentFile) -> Unit
+    private val onItemClick: (RecentFile) -> Unit,
+    private val onDetails: (RecentFile) -> Unit
 ) : RecyclerView.Adapter<RecentAdapter.Holder>() {
 
     private val items = mutableListOf<RecentFile>()
@@ -27,7 +31,7 @@ class RecentAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val inflater = LayoutInflater.from(parent.context)
-        return Holder(ItemRecentBinding.inflate(inflater, parent, false), onItemClick)
+        return Holder(ItemRecentBinding.inflate(inflater, parent, false), onItemClick, onDetails)
     }
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
@@ -36,26 +40,23 @@ class RecentAdapter(
 
     class Holder(
         private val binding: ItemRecentBinding,
-        private val onItemClick: (RecentFile) -> Unit
+        private val onItemClick: (RecentFile) -> Unit,
+        private val onDetails: (RecentFile) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(file: RecentFile) {
+            val context = binding.root.context
             binding.itemName.text = file.name
-            binding.itemTime.text = formatTime(file.openedAt)
-            binding.root.setOnClickListener { onItemClick(file) }
-        }
-    }
 
-    companion object {
-        /** 今天打开的只显示时刻，更早的显示日期。 */
-        fun formatTime(millis: Long): String {
-            if (millis <= 0L) return ""
-            val now = Calendar.getInstance()
-            val then = Calendar.getInstance().apply { timeInMillis = millis }
-            val sameDay = now.get(Calendar.YEAR) == then.get(Calendar.YEAR) &&
-                now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)
-            val pattern = if (sameDay) "今天 HH:mm" else "yyyy-MM-dd HH:mm"
-            return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(millis))
+            // 只显示到上一层文件夹，超过宽度时中间省略（首尾都留着，方便区分同名文件）
+            val parent = Formats.parentDir(file.path)
+            binding.itemPath.text =
+                parent ?: context.getString(R.string.details_path_unknown_short)
+            binding.itemTime.text = Formats.relativeTime(file.openedAt)
+
+            binding.root.setOnClickListener { onItemClick(file) }
+            binding.itemDetails.setOnClickListener { onDetails(file) }
+            binding.itemDetails.visibility = View.VISIBLE
         }
     }
 }

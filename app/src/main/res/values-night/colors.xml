@@ -10,5 +10,6 @@
     <color name="reader_bg_elevated">#FF222327</color>
     <color name="reader_text">#FFE6E6E6</color>
     <color name="reader_text_secondary">#FFA8ABB2</color>
+    <color name="reader_text_tertiary">#FF7C828B</color>
     <color name="divider">#FF2E2F35</color>
 </resources>
