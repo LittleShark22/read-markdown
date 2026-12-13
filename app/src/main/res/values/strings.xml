@@ -18,6 +18,13 @@
     <string name="recent_empty">还没有打开过文件。点右上角的文件夹图标选一个 .md 文件，之后它会出现在这里。</string>
     <string name="theme_dark_mode">深色模式</string>
 
+    <!-- 清空最近打开 -->
+    <string name="clear_recents">清空最近打开记录</string>
+    <string name="clear_recents_title">清空最近打开？</string>
+    <string name="clear_recents_message">列表里的记录会全部删除，文件本身不受影响。</string>
+    <string name="clear">清空</string>
+    <string name="recents_cleared">已清空最近打开记录</string>
+
     <!-- 最近文件找不到路径时的兜底（列表里那一行小字） -->
     <string name="details_path_unknown_short">位置未知</string>
 
@@ -35,6 +42,8 @@
     <string name="details_status_ok">可以正常读取</string>
     <string name="details_status_missing">文件已不存在或无法访问</string>
     <string name="details_copy_path">复制路径</string>
+    <string name="details_remove_record">删除记录</string>
+    <string name="record_removed">已从最近打开中移除</string>
     <string name="details_close">关闭</string>
     <string name="path_copied">路径已复制</string>
 

@@ -54,7 +54,12 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         setSupportActionBar(binding.toolbar)
 
-        renderer = MarkdownRenderer(this, binding.webview)
+        renderer = MarkdownRenderer(
+            context = this,
+            webView = binding.webview,
+            onOpenFile = { pickDocument.launch(OPEN_MIME_TYPES) },
+            onOpenSample = { loadSample() }
+        )
         renderer.setNightMode(ThemePrefs.isDark(this))
 
         recentStore = RecentFilesStore(this)
@@ -62,8 +67,10 @@ class MainActivity : AppCompatActivity() {
         setUpDrawer()
         setUpRecentList()
         setUpThemeSwitch()
+        binding.clearRow.setOnClickListener { confirmClearRecents() }
 
-        // 切换深浅色会让界面重建，这里把原来正在看的文档接着加载回来
+        // 切换深浅色、旋转屏幕会让界面重建，这里把原来正在看的文档接着加载回来；
+        // 真正的冷启动则直接打开最近读过的那个文件，没有记录就显示引导页
         val restoredUri = savedInstanceState?.getString(KEY_URI)
         if (restoredUri != null) {
             loadUri(
@@ -73,7 +80,7 @@ class MainActivity : AppCompatActivity() {
                 countAsOpen = false
             )
         } else {
-            loadSample()
+            openMostRecentOrWelcome()
         }
     }
 
@@ -95,7 +102,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         if (item.itemId == R.id.action_open) {
-            pickDocument.launch(arrayOf("text/*", "application/octet-stream"))
+            pickDocument.launch(OPEN_MIME_TYPES)
             return true
         }
         return super.onOptionsItemSelected(item)
@@ -134,6 +141,7 @@ class MainActivity : AppCompatActivity() {
         val files = recentStore.all()
         recentAdapter.submit(files)
         binding.recentEmpty.visibility = if (files.isEmpty()) View.VISIBLE else View.GONE
+        binding.clearRow.visibility = if (files.isEmpty()) View.GONE else View.VISIBLE
         backfillPaths(files)
     }
 
@@ -176,7 +184,39 @@ class MainActivity : AppCompatActivity() {
         binding.themeRow.setOnClickListener { binding.themeSwitch.toggle() }
     }
 
+    private fun confirmClearRecents() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.clear_recents_title)
+            .setMessage(R.string.clear_recents_message)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.clear) { _, _ -> clearRecents() }
+            .show()
+    }
+
     // ---------------------------------------------------------------- 读文件
+
+    /** 冷启动：接着读上次那个文件；一条记录都没有就显示引导页。 */
+    private fun openMostRecentOrWelcome() {
+        val recent = recentStore.all().firstOrNull()
+        if (recent == null) {
+            showWelcome()
+            return
+        }
+        // 冷启动打开它不算「又读了一次」，不刷新时间和次数
+        loadUri(
+            Uri.parse(recent.uri),
+            knownName = recent.name,
+            fromRecent = true,
+            countAsOpen = false
+        )
+    }
+
+    private fun showWelcome() {
+        currentUri = null
+        currentTitle = null
+        binding.toolbar.subtitle = null
+        renderer.showWelcome()
+    }
 
     private fun loadSample() {
         val markdown = assets.open("sample.md").bufferedReader().use { it.readText() }
@@ -262,25 +302,41 @@ class MainActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.file_missing_title)
             .setMessage(message)
-            .setPositiveButton(R.string.remove) { _, _ -> removeRecent(uri) }
+            .setPositiveButton(R.string.remove) { _, _ -> removeMissingRecent(uri) }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
-    private fun removeRecent(uri: Uri) {
+    /** 只删记录：正在看的那篇继续保持原样，用户可能还想读完。 */
+    private fun forgetRecent(uri: Uri) {
         recentStore.remove(uri.toString())
+        // 正在看的那条要留着读权限，切主题重建界面时还得靠它重新加载
+        if (currentUri != uri.toString()) releasePersistablePermission(uri)
+        refreshRecents()
+    }
+
+    /** 文件已经打不开：删记录，并且把界面上那篇也换成引导页，免得留个空白页。 */
+    private fun removeMissingRecent(uri: Uri) {
+        forgetRecent(uri)
+        if (currentUri == null || currentUri == uri.toString()) showWelcome()
+    }
+
+    private fun clearRecents() {
+        recentStore.all().forEach { file ->
+            if (currentUri != file.uri) releasePersistablePermission(Uri.parse(file.uri))
+        }
+        recentStore.clear()
+        refreshRecents()
+        Toast.makeText(this, R.string.recents_cleared, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun releasePersistablePermission(uri: Uri) {
         runCatching {
             contentResolver.releasePersistableUriPermission(
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
         }
-        // 正在看的正是这个已经打不开的文件：把当前地址清掉，
-        // 免得切主题重建界面时又对着同一个死地址读一遍、再弹一次窗
-        if (currentUri == uri.toString()) {
-            currentUri = null
-        }
-        refreshRecents()
     }
 
     private fun showError(error: Throwable) {
@@ -307,6 +363,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showDetailsDialog(file: RecentFile, info: DocumentInfo?, readable: Boolean) {
         val dialogBinding = DialogFileDetailsBinding.inflate(layoutInflater)
+        val uri = Uri.parse(file.uri)
         val path = info?.path ?: file.path
 
         dialogBinding.detailName.text = file.name
@@ -323,6 +380,10 @@ class MainActivity : AppCompatActivity() {
             .setTitle(R.string.details_title)
             .setView(dialogBinding.root)
             .setPositiveButton(R.string.details_close, null)
+            .setNegativeButton(R.string.details_remove_record) { _, _ ->
+                forgetRecent(uri)
+                Toast.makeText(this, R.string.record_removed, Toast.LENGTH_SHORT).show()
+            }
         if (path != null) {
             builder.setNeutralButton(R.string.details_copy_path) { _, _ -> copyPath(path) }
         }
@@ -340,5 +401,6 @@ class MainActivity : AppCompatActivity() {
     private companion object {
         const val KEY_URI = "state_uri"
         const val KEY_TITLE = "state_title"
+        val OPEN_MIME_TYPES = arrayOf("text/*", "application/octet-stream")
     }
 }

@@ -21,16 +21,22 @@ import org.json.JSONObject
  *   1. 初始化 WebView 设置
  *   2. 把浅色 / 深色选择告诉页面
  *   3. 把 Markdown 文本传给页面的 window.renderMarkdown()
- *   4. 接住页面发来的"复制代码"请求
+ *   4. 接住页面发来的"复制代码"和引导页按钮的请求
  */
 @SuppressLint("SetJavaScriptEnabled")
-class MarkdownRenderer(context: Context, private val webView: WebView) {
+class MarkdownRenderer(
+    context: Context,
+    private val webView: WebView,
+    private val onOpenFile: () -> Unit = {},
+    private val onOpenSample: () -> Unit = {}
+) {
 
     private val appContext = context.applicationContext
 
     private var pageReady = false
     private var nightMode = true
     private var pendingMarkdown: String? = null
+    private var pendingWelcome = false
 
     init {
         webView.settings.apply {
@@ -46,8 +52,11 @@ class MarkdownRenderer(context: Context, private val webView: WebView) {
         webView.isVerticalScrollBarEnabled = false
         webView.overScrollMode = WebView.OVER_SCROLL_NEVER
 
-        // 页面里点"复制"时调用 ReaderBridge.copy(text)
-        webView.addJavascriptInterface(ClipboardBridge(appContext), BRIDGE_NAME)
+        // 页面里的按钮通过 ReaderBridge 回调 Kotlin
+        webView.addJavascriptInterface(
+            PageBridge(appContext, onOpenFile, onOpenSample),
+            BRIDGE_NAME
+        )
 
         webView.webViewClient = object : WebViewClient() {
 
@@ -57,6 +66,10 @@ class MarkdownRenderer(context: Context, private val webView: WebView) {
                 pendingMarkdown?.let { markdown ->
                     pendingMarkdown = null
                     evaluate(markdown)
+                }
+                if (pendingWelcome) {
+                    pendingWelcome = false
+                    webView.evaluateJavascript("window.showWelcome();", null)
                 }
             }
 
@@ -89,11 +102,23 @@ class MarkdownRenderer(context: Context, private val webView: WebView) {
 
     /** 渲染一段 Markdown。页面还没加载完就先存着，加载完自动补渲染。 */
     fun render(markdown: String) {
+        pendingWelcome = false
         if (pageReady) evaluate(markdown) else pendingMarkdown = markdown
+    }
+
+    /** 显示「还没打开文件」的引导页。 */
+    fun showWelcome() {
+        pendingMarkdown = null
+        if (pageReady) {
+            webView.evaluateJavascript("window.showWelcome();", null)
+        } else {
+            pendingWelcome = true
+        }
     }
 
     fun destroy() {
         pendingMarkdown = null
+        pendingWelcome = false
         webView.loadUrl("about:blank")
         webView.stopLoading()
         webView.destroy()
@@ -111,16 +136,32 @@ class MarkdownRenderer(context: Context, private val webView: WebView) {
         webView.evaluateJavascript(script, null)
     }
 
-    /** 暴露给 JS 的剪贴板接口 */
-    private class ClipboardBridge(private val context: Context) {
+    /** 暴露给 JS 的接口：复制代码、引导页上的两个按钮 */
+    private class PageBridge(
+        private val context: Context,
+        private val onOpenFile: () -> Unit,
+        private val onOpenSample: () -> Unit
+    ) {
+
+        private val mainHandler = Handler(Looper.getMainLooper())
 
         @JavascriptInterface
         fun copy(text: String) {
             val clip = ClipData.newPlainText("code", text)
-            Handler(Looper.getMainLooper()).post {
+            mainHandler.post {
                 val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 manager.setPrimaryClip(clip)
             }
+        }
+
+        @JavascriptInterface
+        fun requestOpenFile() {
+            mainHandler.post { onOpenFile() }
+        }
+
+        @JavascriptInterface
+        fun openSample() {
+            mainHandler.post { onOpenSample() }
         }
     }
 

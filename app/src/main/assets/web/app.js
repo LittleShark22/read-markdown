@@ -167,6 +167,40 @@
     document.documentElement.setAttribute("data-theme", name === "light" ? "light" : "dark");
   };
 
+  /* 还没打开过文件时的引导页：把 index.html 里的 <template> 复制进来，接上两个按钮 */
+  window.showWelcome = function () {
+    var template = document.getElementById("welcome");
+    if (!template) return;
+
+    var fragment = template.content.cloneNode(true);
+    if (content.replaceChildren) {
+      content.replaceChildren(fragment);
+    } else {
+      content.innerHTML = "";
+      content.appendChild(fragment);
+    }
+
+    var openBtn = content.querySelector('[data-action="open"]');
+    if (openBtn) {
+      openBtn.addEventListener("click", function () {
+        if (window.ReaderBridge && window.ReaderBridge.requestOpenFile) {
+          window.ReaderBridge.requestOpenFile();
+        }
+      });
+    }
+
+    var sampleBtn = content.querySelector('[data-action="sample"]');
+    if (sampleBtn) {
+      sampleBtn.addEventListener("click", function () {
+        if (window.ReaderBridge && window.ReaderBridge.openSample) {
+          window.ReaderBridge.openSample();
+        }
+      });
+    }
+
+    window.scrollTo(0, 0);
+  };
+
   /* Android 侧调用的入口 */
   window.renderMarkdown = function (markdown) {
     var html;

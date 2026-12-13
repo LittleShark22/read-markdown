@@ -88,6 +88,29 @@
             android:layout_height="1dp"
             android:background="@color/divider" />
 
+        <!-- 清空最近打开：列表为空时隐藏 -->
+        <LinearLayout
+            android:id="@+id/clear_row"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/clear_recents"
+                android:textColor="@color/reader_text"
+                android:textSize="14sp" />
+
+        </LinearLayout>
+
         <!-- 主题切换：整行可点，右侧是开关 -->
         <LinearLayout
             android:id="@+id/theme_row"

@@ -75,6 +75,11 @@ class RecentFilesStore(context: Context) {
         save(all().filterNot { it.uri == uri })
     }
 
+    /** 清空整个列表。 */
+    fun clear() {
+        prefs.edit().remove(KEY_FILES).apply()
+    }
+
     private fun save(list: List<RecentFile>) {
         val array = JSONArray()
         list.forEach { file ->
