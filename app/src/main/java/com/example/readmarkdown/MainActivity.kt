@@ -417,7 +417,8 @@ class MainActivity : AppCompatActivity() {
             renderer.currentPosition { position -> loadSampleAt(position) }
             return
         }
-        loadSampleAt(null)
+        // 从一篇文件跳到示例文档，同样要先把文件的阅读位置落盘
+        flushPosition { loadSampleAt(null) }
     }
 
     private fun loadSampleAt(position: ReadingPosition?) {
@@ -447,6 +448,41 @@ class MainActivity : AppCompatActivity() {
         countAsOpen: Boolean = true,
         position: ReadingPosition? = null,
         knownPath: String? = null
+    ) {
+        // 换成另一篇文件时不会走 onPause，得手动把当前这篇的位置落盘，
+        // 否则切回来还是上次退出应用时记下的老位置
+        val switching = currentUri != null && currentUri != uri.toString()
+        if (switching) {
+            flushPosition {
+                loadUriBlocking(uri, knownName, fromRecent, countAsOpen, position, knownPath)
+            }
+            return
+        }
+        // 点的就是正在看的这篇：当成「重新加载」，接着当前的位置看，别跳回上次存的老位置
+        if (countAsOpen && currentUri == uri.toString()) {
+            val stamp = loadedStamp
+            renderer.currentPosition { live ->
+                loadUriBlocking(
+                    uri,
+                    knownName,
+                    fromRecent,
+                    countAsOpen,
+                    live?.withStamp(stamp?.sizeBytes, stamp?.modified) ?: position,
+                    knownPath
+                )
+            }
+            return
+        }
+        loadUriBlocking(uri, knownName, fromRecent, countAsOpen, position, knownPath)
+    }
+
+    private fun loadUriBlocking(
+        uri: Uri,
+        knownName: String?,
+        fromRecent: Boolean,
+        countAsOpen: Boolean,
+        position: ReadingPosition?,
+        knownPath: String?
     ) {
         Thread {
             val info = runCatching { resolver.resolve(uri) }.getOrNull()
@@ -524,9 +560,36 @@ class MainActivity : AppCompatActivity() {
 
     /** 把当前阅读位置写进最近列表（只在退出界面时调用，避免频繁写盘） */
     private fun persistPosition() {
-        val uri = currentUri ?: return
-        val position = stampedPosition() ?: return
-        recentStore.setPosition(uri, position)
+        persistPositionFor(currentUri, loadedStamp, lastPosition)
+    }
+
+    /** 把指定文档的阅读位置落盘；位置补上当时的文件 stamp，下次打开才知道文件变没变 */
+    private fun persistPositionFor(
+        uri: String?,
+        stamp: FileStamp?,
+        position: ReadingPosition?
+    ) {
+        if (uri == null || position == null) return
+        recentStore.setPosition(uri, position.withStamp(stamp?.sizeBytes, stamp?.modified))
+    }
+
+    /**
+     * 离开当前文档之前，先向页面要一次实时位置并落盘，再继续后续动作。
+     * 滚动时的位置只在内存里（JS 停下 1 秒才上报一次），不主动问的话，
+     * 「滚动完立刻点另一个文件」这一下就会丢掉最后一段位置。
+     */
+    private fun flushPosition(onDone: () -> Unit) {
+        val uri = currentUri
+        val stamp = loadedStamp
+        val fallback = lastPosition
+        if (uri == null || fallback == null) {
+            onDone()
+            return
+        }
+        renderer.currentPosition { live ->
+            persistPositionFor(uri, stamp, live ?: fallback)
+            onDone()
+        }
     }
 
     /**
