@@ -162,6 +162,68 @@
     }
   }
 
+  /* ------------------------------------------------------------------
+     标题编号 + 目录
+     Markdown 解析成 HTML 之后，marked 不给标题加 id，这里自己编号，
+     顺手把目录交给 Android 侧（点工具栏文件名时用）。
+     用 h-0 / h-1 这种序号而不是标题文字：中文、标点、同名标题都不会撞。
+     ------------------------------------------------------------------ */
+  function buildToc() {
+    var headings = content.querySelectorAll("h1, h2, h3, h4, h5, h6");
+    var items = [];
+    var minLevel = 7;
+
+    for (var i = 0; i < headings.length; i++) {
+      var el = headings[i];
+      var level = parseInt(el.tagName.charAt(1), 10);
+      if (level < minLevel) minLevel = level;
+
+      var anchor = "h-" + i;
+      el.id = anchor;
+      items.push({
+        level: level,
+        text: (el.textContent || "").trim(),
+        anchor: anchor
+      });
+    }
+
+    return {
+      // 文档可能从 ### 开始，缩进以最浅的那级为基准，免得整列右移
+      minLevel: headings.length ? minLevel : 1,
+      items: items
+    };
+  }
+
+  function reportToc(toc) {
+    try {
+      if (window.ReaderBridge && window.ReaderBridge.onToc) {
+        window.ReaderBridge.onToc(JSON.stringify(toc));
+      }
+    } catch (e) { /* 桥没准备好就算了 */ }
+  }
+
+  /* 点击目录条目后滚动到对应标题 */
+  window.scrollToAnchor = function (anchor) {
+    var el = anchor ? document.getElementById(anchor) : null;
+    if (!el) return false;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    return true;
+  };
+
+  /* 阅读位置用「比例」保存：内容变了高度也会变，比例比绝对像素稳 */
+  window.getScrollRatio = function () {
+    var max = document.documentElement.scrollHeight - window.innerHeight;
+    if (max <= 0) return 0;
+    return Math.min(1, Math.max(0, window.scrollY / max));
+  };
+
+  window.setScrollRatio = function (ratio) {
+    var value = typeof ratio === "number" && isFinite(ratio) ? ratio : 0;
+    var max = document.documentElement.scrollHeight - window.innerHeight;
+    if (max <= 0) return;
+    window.scrollTo(0, Math.round(max * Math.min(1, Math.max(0, value))));
+  };
+
   /* 深浅色：Android 侧切换主题时调用，颜色全部由 base.css 的 CSS 变量接管 */
   window.setTheme = function (name) {
     document.documentElement.setAttribute("data-theme", name === "light" ? "light" : "dark");
@@ -199,10 +261,13 @@
     }
 
     window.scrollTo(0, 0);
+    // 引导页没有标题，目录要清空
+    reportToc({ minLevel: 1, items: [] });
   };
 
   /* Android 侧调用的入口 */
-  window.renderMarkdown = function (markdown) {
+  window.renderMarkdown = function (markdown, scrollRatio) {
+    var started = performance.now();
     var html;
     try {
       html = marked.parse(markdown, { gfm: true, breaks: false });
@@ -214,6 +279,18 @@
     content.innerHTML = DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
 
     decorate();
-    window.scrollTo(0, 0);
+    var tocStarted = performance.now();
+    var toc = buildToc();
+    // 这两个耗时只用于性能排查（logcat 里能看到），不影响显示
+    toc.tocCost = Math.round(performance.now() - tocStarted);
+    toc.totalCost = Math.round(performance.now() - started);
+    reportToc(toc);
+
+    // 刷新时按比例回到原来的阅读位置，正常打开则回到顶部
+    if (typeof scrollRatio === "number" && scrollRatio > 0) {
+      window.setScrollRatio(scrollRatio);
+    } else {
+      window.scrollTo(0, 0);
+    }
   };
 })();

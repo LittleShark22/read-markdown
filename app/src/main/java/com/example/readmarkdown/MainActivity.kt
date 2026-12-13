@@ -5,13 +5,17 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
+import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.Toolbar
 import androidx.core.view.GravityCompat
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -23,10 +27,15 @@ import com.example.readmarkdown.data.StorageAccess
 import com.example.readmarkdown.data.ThemePrefs
 import com.example.readmarkdown.databinding.ActivityMainBinding
 import com.example.readmarkdown.databinding.DialogFileDetailsBinding
+import com.example.readmarkdown.databinding.DialogTocBinding
 import com.example.readmarkdown.reader.MarkdownRenderer
+import com.example.readmarkdown.reader.Toc
 import com.example.readmarkdown.ui.Formats
 import com.example.readmarkdown.ui.RecentAdapter
+import com.example.readmarkdown.ui.TocAdapter
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
+import java.io.File
 import java.io.IOException
 
 class MainActivity : AppCompatActivity() {
@@ -46,6 +55,26 @@ class MainActivity : AppCompatActivity() {
     /** 当前正在看的文件；null 表示看的是内置示例 */
     private var currentUri: String? = null
     private var currentTitle: String? = null
+
+    /** 当前文档的真实路径（拿得到时），URI 失效后用它兜底读取 */
+    private var currentPath: String? = null
+
+    /** 当前文档的目录，以及"目录是否已经算好"（渲染是异步的） */
+    private var currentToc: Toc = Toc.EMPTY
+    private var tocReady = false
+
+    /** 加载时文件的元数据，用来判断文件在这期间有没有被别的应用改过 */
+    private var loadedStamp: FileStamp? = null
+
+    /** 「文件已更新」提示，避免同一次加载重复弹 */
+    private var updateBar: Snackbar? = null
+
+    private lateinit var toolbarTitle: TextView
+
+    private data class FileStamp(val sizeBytes: Long?, val modified: Long?)
+
+    /** 单篇文档的体积上限。再大 DOM 会把 WebView 渲染进程撑爆（系统直接杀进程）。 */
+    private val maxRenderBytes = 2L * 1024 * 1024
 
     private val pickDocument =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -68,12 +97,22 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         setSupportActionBar(binding.toolbar)
+        setUpToolbarTitle()
 
         renderer = MarkdownRenderer(
             context = this,
             webView = binding.webview,
             onOpenFile = { pickDocument.launch(OPEN_MIME_TYPES) },
-            onOpenSample = { loadSample() }
+            onOpenSample = { loadSample() },
+            onToc = { toc ->
+                currentToc = toc
+                tocReady = true
+            },
+            onRendererGone = {
+                // 渲染进程已经被系统回收，这个 WebView 不能再用了，只能退出当前文档
+                Toast.makeText(this, R.string.render_gone, Toast.LENGTH_LONG).show()
+                finish()
+            }
         )
         renderer.setNightMode(ThemePrefs.isDark(this))
 
@@ -109,6 +148,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // 用户可能刚从系统设置里打开「所有文件访问」回来
         onPathPermissionMaybeChanged()
+        // 文件可能在别的应用里被改过：只在元数据变了的时候提示
+        checkForExternalChange()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -122,7 +163,17 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
+    /** 引导页没有文档，刷新按钮就先藏起来。 */
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        menu.findItem(R.id.action_refresh)?.isVisible = !(currentUri == null && currentTitle == null)
+        return super.onPrepareOptionsMenu(menu)
+    }
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.action_refresh) {
+            refreshCurrent()
+            return true
+        }
         if (item.itemId == R.id.action_open) {
             pickDocument.launch(OPEN_MIME_TYPES)
             return true
@@ -194,7 +245,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openRecent(file: RecentFile) {
         binding.drawerLayout.closeDrawer(GravityCompat.START)
-        loadUri(Uri.parse(file.uri), knownName = file.name, fromRecent = true)
+        loadUri(Uri.parse(file.uri), knownName = file.name, fromRecent = true, knownPath = file.path)
     }
 
     private fun setUpThemeSwitch() {
@@ -293,22 +344,38 @@ class MainActivity : AppCompatActivity() {
             Uri.parse(recent.uri),
             knownName = recent.name,
             fromRecent = true,
-            countAsOpen = false
+            countAsOpen = false,
+            knownPath = recent.path
         )
     }
 
     private fun showWelcome() {
         currentUri = null
         currentTitle = null
-        binding.toolbar.subtitle = null
+        currentPath = null
+        currentToc = Toc.EMPTY
+        tocReady = false
+        loadedStamp = null
+        updateBar?.dismiss()
+        toolbarTitle.text = getString(R.string.app_name)
         renderer.showWelcome()
+        invalidateOptionsMenu()
     }
 
-    private fun loadSample() {
+    private fun loadSample(keepScroll: Boolean = false) {
+        if (keepScroll) {
+            renderer.currentScrollRatio { ratio -> loadSampleAt(ratio) }
+            return
+        }
+        loadSampleAt(null)
+    }
+
+    private fun loadSampleAt(scrollRatio: Double?) {
         val markdown = assets.open("sample.md").bufferedReader().use { it.readText() }
         currentUri = null
         currentTitle = getString(R.string.sample_title)
-        render(currentTitle!!, markdown)
+        loadedStamp = null
+        render(currentTitle!!, markdown, scrollRatio)
     }
 
     /**
@@ -323,23 +390,39 @@ class MainActivity : AppCompatActivity() {
         uri: Uri,
         knownName: String?,
         fromRecent: Boolean,
-        countAsOpen: Boolean = true
+        countAsOpen: Boolean = true,
+        scrollRatio: Double? = null,
+        knownPath: String? = null
     ) {
         Thread {
             val info = runCatching { resolver.resolve(uri) }.getOrNull()
             val result = runCatching {
-                val text = contentResolver.openInputStream(uri)?.use { stream ->
-                    stream.bufferedReader().use { it.readText() }
-                } ?: throw IOException(uri.toString())
-                Document(knownName ?: info?.name ?: fallbackName(uri), stripBom(text), info?.path)
+                val text = readDocument(uri, info?.path ?: knownPath ?: currentPath)
+                    ?: throw IOException(uri.toString())
+                Document(
+                    title = knownName ?: info?.name ?: fallbackName(uri),
+                    content = stripBom(text),
+                    path = info?.path ?: knownPath
+                )
             }
 
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 result.onSuccess { document ->
+                    // 太大的文档先拦下来：硬渲染会把 WebView 渲染进程撑爆
+                    val bytes = info?.sizeBytes
+                        ?: document.path?.let { runCatching { File(it).length() }.getOrNull() }
+                        ?: document.content.length.toLong()
+                    if (bytes > maxRenderBytes) {
+                        showTooLargeDialog(document.title, bytes)
+                        return@runOnUiThread
+                    }
                     currentUri = uri.toString()
                     currentTitle = document.title
-                    render(document.title, document.content)
+                    currentPath = document.path
+                    loadedStamp = stampOf(info, document.path)
+                    updateBar?.dismiss()
+                    render(document.title, document.content, scrollRatio)
                     if (countAsOpen) rememberRecent(uri, document.title, document.path)
                     takePersistablePermission(uri)
                     maybeAskForPathPermission(document.path)
@@ -350,9 +433,157 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun render(title: String, markdown: String) {
-        binding.toolbar.subtitle = title
-        renderer.render(markdown)
+    /** 渲染并更新工具栏标题；目录由渲染器异步回填。 */
+    private fun render(title: String, markdown: String, scrollRatio: Double? = null) {
+        currentToc = Toc.EMPTY
+        tocReady = false
+        toolbarTitle.text = title
+        renderer.render(markdown, scrollRatio)
+        invalidateOptionsMenu()
+    }
+
+    /**
+     * 读取文档内容：先走 SAF。
+     * 文件被别的程序整体替换后，原来拿到的 document uri 会失效（系统里就没有这个文档了），
+     * 这时如果知道真实路径、并且有「所有文件访问」权限，就直读文件兜底。
+     */
+    private fun readDocument(uri: Uri, path: String?): String? {
+        runCatching {
+            contentResolver.openInputStream(uri)?.use { stream ->
+                return stream.bufferedReader().use { it.readText() }
+            }
+        }
+        if (path != null && StorageAccess.isGranted(this)) {
+            Log.w(TAG, "URI 已失效，改用路径直读：$path")
+            return runCatching { File(path).readText() }.getOrNull()
+        }
+        return null
+    }
+
+    // ---------------------------------------------------------------- 目录
+
+    /** 工具栏标题：只显示文件名，点击弹出目录。 */
+    private fun setUpToolbarTitle() {
+        supportActionBar?.setDisplayShowTitleEnabled(false)
+        binding.toolbar.title = null
+        binding.toolbar.subtitle = null
+
+        val view = LayoutInflater.from(this)
+            .inflate(R.layout.view_toolbar_title, binding.toolbar, false)
+        view.setOnClickListener { showToc() }
+        binding.toolbar.addView(
+            view,
+            Toolbar.LayoutParams(
+                Toolbar.LayoutParams.WRAP_CONTENT,
+                Toolbar.LayoutParams.MATCH_PARENT
+            )
+        )
+        toolbarTitle = view.findViewById(R.id.toolbar_title)
+    }
+
+    private fun showToc() {
+        // 引导页没有文档，标题只是占位
+        if (currentUri == null && currentTitle == null) return
+        if (!tocReady) {
+            Toast.makeText(this, R.string.toc_not_ready, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (currentToc.items.isEmpty()) {
+            Toast.makeText(this, R.string.toc_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        showTocDialog()
+    }
+
+    private fun showTocDialog() {
+        val dialogBinding = DialogTocBinding.inflate(layoutInflater)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(dialogBinding.root)
+            .setNegativeButton(R.string.details_close, null)
+            .create()
+
+        dialogBinding.tocList.layoutManager = LinearLayoutManager(this)
+        dialogBinding.tocList.adapter = TocAdapter(currentToc) { item ->
+            renderer.scrollToAnchor(item.anchor)
+            dialog.dismiss()
+        }
+
+        // 行高固定 44dp，条目少就贴内容，多了最多占屏幕 60% 再滚动
+        val metrics = resources.displayMetrics
+        val rowHeight = (44 * metrics.density).toInt()
+        val maxHeight = (metrics.heightPixels * 0.6f).toInt()
+        dialogBinding.tocList.layoutParams = dialogBinding.tocList.layoutParams.apply {
+            height = minOf(rowHeight * currentToc.items.size, maxHeight)
+        }
+
+        dialog.show()
+    }
+
+    // ---------------------------------------------------------------- 刷新
+
+    /** 重新读一遍当前文档，尽量停在原来的阅读位置。 */
+    private fun refreshCurrent() {
+        val uri = currentUri
+        if (uri == null) {
+            if (currentTitle == getString(R.string.sample_title)) loadSample(keepScroll = true)
+            return
+        }
+        renderer.currentScrollRatio { ratio ->
+            loadUri(
+                Uri.parse(uri),
+                knownName = currentTitle,
+                // 刷新失败不代表文件没了（可能只是暂时读不到），所以不要走"移除记录"那套提示
+                fromRecent = false,
+                countAsOpen = false,
+                scrollRatio = ratio,
+                knownPath = currentPath
+            )
+        }
+    }
+
+    /** 回到前台时看一眼文件有没有被改过（只读元数据，开销很小）。 */
+    private fun checkForExternalChange() {
+        val uri = currentUri ?: return
+        val stamp = loadedStamp ?: return
+        Thread {
+            val info = runCatching { resolver.resolve(Uri.parse(uri)) }.getOrNull()
+            // URI 失效（文件被外部程序整体替换过）时，退化成直接看文件本身
+            val now = stampOf(info, currentPath) ?: return@Thread
+            val changed = now.modified != stamp.modified ||
+                (now.sizeBytes != null && stamp.sizeBytes != null && now.sizeBytes != stamp.sizeBytes)
+            if (changed) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    showFileUpdatedBar()
+                }
+            }
+        }.start()
+    }
+
+    /** 拿到文件的时间戳/大小：优先用 SAF 的元数据，拿不到就 stat 真实路径。 */
+    private fun stampOf(info: DocumentInfo?, path: String?): FileStamp? {
+        if (info != null) return FileStamp(info.sizeBytes, info.lastModified)
+        val file = path?.let { File(it) } ?: return null
+        return if (file.canRead()) FileStamp(file.length(), file.lastModified()) else null
+    }
+
+    private fun showFileUpdatedBar() {
+        if (updateBar?.isShown == true) return
+        updateBar = Snackbar
+            .make(binding.root, R.string.file_updated, Snackbar.LENGTH_LONG)
+            .setAction(R.string.action_refresh) { refreshCurrent() }
+        updateBar?.show()
+    }
+
+    /** 文件超过渲染上限：说清楚原因，不打开、也不记入最近列表。 */
+    private fun showTooLargeDialog(title: String, bytes: Long) {
+        val sizeMb = bytes / 1024f / 1024f
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.file_too_large_title)
+            .setMessage(getString(R.string.file_too_large_message, title, sizeMb))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+        if (currentUri == null && currentTitle == null) showWelcome()
     }
 
     private fun rememberRecent(uri: Uri, name: String, path: String?) {
@@ -503,6 +734,7 @@ class MainActivity : AppCompatActivity() {
     private data class Document(val title: String, val content: String, val path: String?)
 
     private companion object {
+        const val TAG = "MainActivity"
         const val KEY_URI = "state_uri"
         const val KEY_TITLE = "state_title"
         val OPEN_MIME_TYPES = arrayOf("text/*", "application/octet-stream")

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 目录弹窗里的一行：缩进和字号在 TocAdapter 里按标题级别设置 -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/toc_text"
+    android:layout_width="match_parent"
+    android:layout_height="44dp"
+    android:background="?attr/selectableItemBackground"
+    android:ellipsize="end"
+    android:gravity="center_vertical"
+    android:maxLines="1"
+    android:paddingEnd="20dp"
+    android:textColor="@color/reader_text"
+    android:textSize="14sp" />
