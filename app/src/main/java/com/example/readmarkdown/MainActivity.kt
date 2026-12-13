@@ -394,19 +394,33 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** 只删记录：正在看的那篇继续保持原样，用户可能还想读完。 */
+    /**
+     * 删掉一条最近记录，界面跟着记录的状态走：
+     *
+     * - 删的是正在看的那篇 → 打开次新的那条（没有就回引导页）
+     * - 删完最后一条 → 页面回到引导页，免得面板空了、页面还停在旧文档上
+     * - 其它情况 → 只动列表，正在读的内容不动
+     */
     private fun forgetRecent(uri: Uri) {
+        val wasCurrent = currentUri == uri.toString()
         recentStore.remove(uri.toString())
-        // 正在看的那条要留着读权限，切主题重建界面时还得靠它重新加载
-        if (currentUri != uri.toString()) releasePersistablePermission(uri)
         refreshRecents()
+        releasePersistablePermission(uri)
+        when {
+            wasCurrent -> {
+                binding.drawerLayout.closeDrawers()
+                openMostRecentOrWelcome()
+            }
+
+            recentStore.all().isEmpty() -> {
+                binding.drawerLayout.closeDrawers()
+                showWelcome()
+            }
+        }
     }
 
-    /** 文件已经打不开：删记录，并且把界面上那篇也换成引导页，免得留个空白页。 */
-    private fun removeMissingRecent(uri: Uri) {
-        forgetRecent(uri)
-        if (currentUri == null || currentUri == uri.toString()) showWelcome()
-    }
+    /** 文件已经打不开：删记录，界面按 [forgetRecent] 的规则调整。 */
+    private fun removeMissingRecent(uri: Uri) = forgetRecent(uri)
 
     private fun clearRecents() {
         // 列表清空之后主界面也要回到引导页，所以当前这篇同样不再需要读权限
