@@ -725,7 +725,12 @@
     titleEl.textContent =
       opts.title || (viewKind === "code" ? "代码" : "Mermaid 图表");
 
-    overlayEl.classList.add("is-open");
+    // 关键顺序：先让浮层参与排版但看不见（is-measuring → visibility: hidden），
+    // 量尺寸、转方向、算比例全在「没露脸」的时候做完，最后才切到 is-open。
+    // 之前是先 is-open 再 applyRotation，中间那一帧会被画出来，
+    // 看起来就是「先竖屏闪一下再转成横屏」。
+    overlayEl.classList.remove("is-open");
+    overlayEl.classList.add("is-measuring");
     document.body.classList.add("viewer-open");
 
     // 先按「未旋转、未缩放」量一遍真实尺寸，再套旋转和缩放
@@ -748,6 +753,9 @@
     resetPlacement();
     applyViewTransform();
 
+    // 到这里方向、缩放、位置都摆好了，再露出来
+    overlayEl.classList.remove("is-measuring");
+    overlayEl.classList.add("is-open");
 
     if (window.ReaderBridge && window.ReaderBridge.onOverlayOpen) {
       try {
@@ -912,11 +920,15 @@
   }
 
   window.closeViewer = function () {
-    if (!overlayEl || !overlayEl.classList.contains("is-open")) return false;
+    if (!overlayEl) return false;
+    var wasOpen = overlayEl.classList.contains("is-open");
+    // 摆位途中被打断（比如刚好换了文档）也要收拾干净
+    if (!wasOpen && !overlayEl.classList.contains("is-measuring")) return false;
     overlayEl.classList.remove("is-open");
+    overlayEl.classList.remove("is-measuring");
     document.body.classList.remove("viewer-open");
     if (contentEl) contentEl.innerHTML = "";
-    if (window.ReaderBridge && window.ReaderBridge.onOverlayOpen) {
+    if (wasOpen && window.ReaderBridge && window.ReaderBridge.onOverlayOpen) {
       try {
         window.ReaderBridge.onOverlayOpen(false);
       } catch (e) {
@@ -1239,6 +1251,9 @@
     var started = performance.now();
     // 换文档时如果还开着看图浮层，先关掉，别让浮层里留着上一篇的图
     window.closeChartOverlay();
+    // 顺手把浮层的 DOM 先建好（display:none，不影响排版），
+    // 免得第一次点「放大」时才创建，那一帧容易闪
+    ensureOverlay();
     // 渲染 + 恢复期间的滚动不是用户操作，先暂停上报
     positionEnabled = false;
     // 每次渲染重置自动识别语言的预算

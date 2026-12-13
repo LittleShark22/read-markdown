@@ -25,8 +25,27 @@ html[data-theme="light"] .viewer-overlay {
   background: rgba(255, 255, 255, 0.38);
 }
 
+/* 摆位阶段：参与排版但不显示。这样量尺寸、转方向、算缩放都做完之后，
+   用户看到的第一帧就已经是最终样子，不会「先竖屏闪一下再转过去」 */
+.viewer-overlay.is-measuring {
+  display: block;
+  visibility: hidden;
+}
+
 .viewer-overlay.is-open {
   display: block;
+  /* 轻微淡入，遮掉第一帧里 backdrop-filter 还没合成完的那一点跳变 */
+  animation: viewer-fade-in 130ms ease-out both;
+}
+
+@keyframes viewer-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 body.viewer-open {
