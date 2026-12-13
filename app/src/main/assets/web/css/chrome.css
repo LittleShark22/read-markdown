@@ -1,0 +1,55 @@
+/* =====================================================================
+   chrome.css —— 顶栏那一层的「半透明 + 模糊」
+
+   工具栏本身是原生的（标题、图标由 Android 画，永远清晰），它的背景设成了
+   透明；网页顶上这一层负责底色和模糊，内容从它下面滑过去。
+   查看器顶栏 .viewer-bar 用同一套变量，所以「阅读 ↔ 放大」切换时顶栏长得一样。
+
+   高度统一取 CSS 变量 --app-bar（MainActivity 量到工具栏高度后下发，单位 CSS px），
+   拿不到时按 56px 兜底，避免首次加载时这一层塌成 0。
+   ===================================================================== */
+
+:root {
+  --chrome-bg: rgba(27, 28, 31, 0.62);
+  --chrome-border: rgba(255, 255, 255, 0.1);
+  /* 只做模糊，不再叠 saturate：多一道滤镜就多一次合成开销 */
+  --chrome-blur: blur(12px);
+}
+
+html[data-theme="light"] {
+  --chrome-bg: rgba(255, 255, 255, 0.66);
+  --chrome-border: rgba(0, 0, 0, 0.08);
+}
+
+/* 正文顶上那一条：只有底色和模糊，不接收点击（点击归原生工具栏） */
+.app-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--app-bar, 56px);
+  z-index: 20;
+  pointer-events: none;
+  background: var(--chrome-bg);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+/* 查看器自带顶栏，别叠两层 */
+body.viewer-open .app-bar {
+  display: none;
+}
+
+/* 查看器顶栏：和工具栏同款底色 + 模糊 + 下边线，高度也一起对齐 */
+.viewer-bar {
+  height: var(--app-bar, 56px);
+  background: var(--chrome-bg);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  border-bottom: 1px solid var(--chrome-border);
+}
+
+.viewer-stage {
+  top: var(--app-bar, 56px);
+}
