@@ -718,7 +718,10 @@
     ensureOverlay();
 
     viewKind = opts.kind === "code" ? "code" : "chart";
-    viewRotated = !!opts.rotated;
+    // 屏幕本身已经是横的（宽 > 高）时直接吃满宽度，不再把内容转 90°，
+    // 否则「横屏样式」反而变成竖的了
+    viewRotated =
+      !!opts.rotated && window.innerHeight >= window.innerWidth;
     titleEl.textContent =
       opts.title || (viewKind === "code" ? "代码" : "Mermaid 图表");
 
@@ -744,6 +747,7 @@
     viewScale = viewKind === "code" ? 1 : viewFitScale;
     resetPlacement();
     applyViewTransform();
+
 
     if (window.ReaderBridge && window.ReaderBridge.onOverlayOpen) {
       try {

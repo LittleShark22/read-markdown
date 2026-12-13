@@ -1,6 +1,7 @@
 package com.example.readmarkdown
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
@@ -114,12 +115,18 @@ class MainActivity : AppCompatActivity() {
                 }
             },
             onOverlayOpen = { open ->
-                // 查看器里的「横屏」是内容自己转 90°，屏幕必须钉在竖屏：
-                // 不锁的话用户把手机一倒，系统再转一次，内容就歪了
-                requestedOrientation = if (open) {
-                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                } else {
+                // 查看器打开期间把屏幕钉在当前方向上：用户把手机一倒，
+                // 系统再转一次会让内容跟着歪，还会重建界面把浮层弄丢。
+                // 钉「当前方向」而不是死锁竖屏，是因为手机本来就是横的时候
+                // 锁竖屏会立刻重建一次；那种情况直接吃满屏幕宽度就行。
+                requestedOrientation = if (!open) {
                     ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                } else if (resources.configuration.orientation ==
+                    Configuration.ORIENTATION_LANDSCAPE
+                ) {
+                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 }
                 // 全屏看图/看代码时把工具栏收起来，把整块屏幕让出来
                 binding.toolbar.visibility = if (open) View.GONE else View.VISIBLE

@@ -66,3 +66,34 @@
 .welcome-secondary:active {
   color: var(--text-secondary);
 }
+
+/* 横屏（窗口很矮）时把留白收一收，否则按钮会被切在屏幕外 */
+@media (max-height: 520px) {
+  .welcome {
+    padding: 20px 8px 20px;
+  }
+
+  .welcome-icon {
+    margin-bottom: 12px;
+    transform: scale(0.8);
+  }
+
+  .welcome-title {
+    margin-bottom: 8px;
+    font-size: 18px;
+  }
+
+  .welcome-text {
+    margin-bottom: 16px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .welcome-primary {
+    padding: 10px 22px;
+  }
+
+  .welcome-secondary {
+    margin-top: 10px;
+  }
+}
