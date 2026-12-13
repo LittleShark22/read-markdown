@@ -2,30 +2,14 @@ package com.example.readmarkdown
 
 import com.example.readmarkdown.ui.Formats
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
  * 列表和详情弹窗里那些格式化的小工具。
  *
- * 这些方法在界面里到处用，但都是纯函数，值得单独盯住：
- * 之前「位置未知」和「已完/成」这类显示问题，都是从这里出去的。
+ * 这些方法在界面里到处用，但都是纯函数，值得单独盯住。
  */
 class FormatsTest {
-
-    @Test
-    fun parentDir_keepsTrailingSlash() {
-        assertEquals("/storage/emulated/0/Download/", Formats.parentDir("/storage/emulated/0/Download/a.md"))
-        assertEquals("/a/", Formats.parentDir("/a/b.md"))
-    }
-
-    @Test
-    fun parentDir_handlesMissingPath() {
-        assertNull(Formats.parentDir(null))
-        assertNull(Formats.parentDir(""))
-        // 没有斜杠的路径原样返回，总比显示空字符串强
-        assertEquals("a.md", Formats.parentDir("a.md"))
-    }
 
     @Test
     fun size_usesReadableUnits() {

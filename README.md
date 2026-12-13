@@ -6,7 +6,7 @@
 ## 功能
 
 - **打开文件**：走系统文件选择器（SAF），不需要存储权限就能读 `.md`
-- **最近打开**：侧边栏显示文件名、所在文件夹、最近时间；每条可看详情、长按删记录，底部可一键清空
+- **最近打开**：侧边栏显示文件名和最近时间；每条可看详情（大小、修改时间、打开次数、是否还能读）、长按删记录，底部可一键清空
 - **接着读**：冷启动自动打开最近那篇；一条记录都没有时显示引导页（选文件 / 看示例）
 - **记住读到哪**：每篇文档单独记位置（标题 + 节内偏移），下次打开、切换文件都能接上；文件改动过就按标题找回去，找不回就回顶部提示一句
 - **目录**：点工具栏文件名弹出目录，点标题跳转
@@ -15,14 +15,13 @@
 - **字号与缩放**：跟随系统字号，也可以双指放大页面
 - **代码块**：语言标签 + 一键复制 + 横向滚动，覆盖 Java / Kotlin / C++ / Python / Shell / SQL / JSON 等几十种语言
 - **排版**：标题、列表、任务清单、引用、表格、分隔线、行内代码、链接
-- **真实路径（可选）**：授予「所有文件访问」后，「下载」「媒体库」来源的文件也能显示 `/storage/...` 路径
-
 ## 已知限制
 
 - Mermaid 目前按普通代码块显示，图形渲染留待后续
 - 单篇文档上限 4 MB：再大 WebView 的 DOM 会把渲染进程内存吃满，系统会直接杀进程
 - 目录暂不标「当前章节」（留待下一版）
-- `MANAGE_EXTERNAL_STORAGE` 上架 Google Play 需要申请豁免；仅自用/国内分发可忽略
+- 不显示文件的真实路径：系统文件选择器不保证给路径，分区存储之后其它应用创建的文件
+  连 MediaStore 都查不到，所以应用不申请存储权限，也不展示 `/storage/...`
 
 ## 技术栈
 
@@ -51,9 +50,9 @@ $env:JAVA_HOME = "C:\Users\1\.jdks\jdk-25.0.2"   # 换成你自己的 JDK
 ```
 app/src/main/
 ├─ java/com/example/readmarkdown/
-│  ├─ MainActivity.kt          主界面：抽屉、打开文件、最近列表、主题、权限
+│  ├─ MainActivity.kt          主界面：抽屉、打开文件、最近列表、主题
 │  ├─ ReadMarkdownApp.kt       启动时应用主题
-│  ├─ data/                    RecentFilesStore、DocumentResolver、ThemePrefs、StorageAccess
+│  ├─ data/                    RecentFilesStore、DocumentResolver、ThemePrefs、ReadingPosition
 │  ├─ reader/MarkdownRenderer.kt  WebView 初始化、渲染调度、JS 桥
 │  └─ ui/                      最近列表适配器、时间/大小格式化
 ├─ assets/web/                 HTML/CSS/JS 渲染层

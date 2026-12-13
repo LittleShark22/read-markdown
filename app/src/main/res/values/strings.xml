@@ -18,17 +18,6 @@
     <string name="recent_empty">还没有打开过文件。点右上角的文件夹图标选一个 .md 文件，之后它会出现在这里。</string>
     <string name="theme_dark_mode">深色模式</string>
 
-    <!-- 真实路径权限 -->
-    <string name="perm_path_title">显示真实文件路径</string>
-    <string name="perm_path_on">已开启</string>
-    <string name="perm_path_off">未开启</string>
-    <string name="perm_hint_title">要显示真实路径吗？</string>
-    <string name="perm_hint_message">这个文件来自「下载」或「媒体库」，系统只给了它一个编号，没给路径。\n\n开启「所有文件访问」后，应用才能查到这类文件所在的文件夹；读文件本身不依赖这个权限。</string>
-    <string name="perm_hint_go">去开启</string>
-    <string name="perm_hint_later">以后再说</string>
-    <string name="perm_granted">已开启，路径会显示出来</string>
-    <string name="perm_opened_settings">请打开「允许管理所有文件」后返回</string>
-
     <!-- 清空最近打开 -->
     <string name="clear_recents">清空最近打开记录</string>
     <string name="clear_recents_title">清空最近打开？</string>
@@ -36,18 +25,9 @@
     <string name="clear">清空</string>
     <string name="recents_cleared">已清空最近打开记录</string>
 
-    <!-- 最近文件找不到路径时的兜底（列表里那一行小字） -->
-    <string name="details_path_unknown_short">位置未知</string>
-    <!-- 路径拿不到时，按来源给一个能看懂的标签 -->
-    <string name="source_downloads">下载文件夹</string>
-    <string name="source_media">媒体库</string>
-
     <!-- 最近文件详情弹窗 -->
     <string name="details_title">文件详情</string>
     <string name="details_name">文件名</string>
-    <string name="details_path">完整路径</string>
-    <string name="details_path_unknown">无法获取\n（系统文件选择器没有暴露真实路径）</string>
-    <string name="details_path_from_source">系统未提供路径\n（这个文件来自%1$s）</string>
     <string name="details_size">大小</string>
     <string name="details_modified">修改时间</string>
     <string name="details_opened">最近打开</string>
@@ -56,14 +36,11 @@
     <string name="details_status">状态</string>
     <string name="details_status_ok">可以正常读取</string>
     <string name="details_status_missing">文件已不存在或无法访问</string>
-    <string name="details_copy_path">复制路径</string>
     <string name="details_remove_record">删除记录</string>
     <string name="record_removed">已从最近打开中移除</string>
     <string name="forget_recent_title">删除这条记录？</string>
     <string name="forget_recent_message">「%1$s」会从最近打开里移除，文件本身不受影响。</string>
     <string name="details_close">关闭</string>
-    <string name="path_copied">路径已复制</string>
-
     <!-- 最近文件已经打不开时（被移动 / 删除）的提示 -->
     <string name="file_missing_title">文件打不开</string>
     <string name="file_missing_message">「%1$s」已经不在原来的位置了，可能被移动或删除。\n\n要从最近打开里移除它吗？</string>

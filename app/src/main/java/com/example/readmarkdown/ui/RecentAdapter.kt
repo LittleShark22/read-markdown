@@ -5,7 +5,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.DiffUtil
-import com.example.readmarkdown.R
 import com.example.readmarkdown.data.RecentFile
 import com.example.readmarkdown.databinding.ItemRecentBinding
 
@@ -33,12 +32,8 @@ class RecentAdapter(
             override fun getOldListSize(): Int = items.size
             override fun getNewListSize(): Int = list.size
 
-            // 同一个文件可能换了入口（URI 变了但路径没变），所以按"能认出是同一份文件"来比
-            override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean {
-                val old = items[oldPos]
-                val new = list[newPos]
-                return old.uri == new.uri || (old.path != null && old.path == new.path)
-            }
+            override fun areItemsTheSame(oldPos: Int, newPos: Int): Boolean =
+                items[oldPos].uri == list[newPos].uri
 
             override fun areContentsTheSame(oldPos: Int, newPos: Int): Boolean =
                 items[oldPos] == list[newPos]
@@ -72,14 +67,7 @@ class RecentAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(file: RecentFile) {
-            val context = binding.root.context
             binding.itemName.text = file.name
-
-            // 只显示到上一层文件夹，超过宽度时中间省略（首尾都留着，方便区分同名文件）
-            val parent = Formats.parentDir(file.path)
-            binding.itemPath.text = parent
-                ?: Formats.sourceLabel(file.uri)?.let { context.getString(it) }
-                ?: context.getString(R.string.details_path_unknown_short)
             binding.itemTime.text = Formats.relativeTime(file.openedAt)
 
             binding.root.setOnClickListener { onItemClick(file) }
