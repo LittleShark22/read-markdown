@@ -74,7 +74,7 @@ class MainActivity : AppCompatActivity() {
     private data class FileStamp(val sizeBytes: Long?, val modified: Long?)
 
     /** 单篇文档的体积上限。再大 DOM 会把 WebView 渲染进程撑爆（系统直接杀进程）。 */
-    private val maxRenderBytes = 2L * 1024 * 1024
+    private val maxRenderBytes = 4L * 1024 * 1024
 
     private val pickDocument =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -578,9 +578,10 @@ class MainActivity : AppCompatActivity() {
     /** 文件超过渲染上限：说清楚原因，不打开、也不记入最近列表。 */
     private fun showTooLargeDialog(title: String, bytes: Long) {
         val sizeMb = bytes / 1024f / 1024f
+        val limitMb = (maxRenderBytes / 1024 / 1024).toInt()
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.file_too_large_title)
-            .setMessage(getString(R.string.file_too_large_message, title, sizeMb))
+            .setMessage(getString(R.string.file_too_large_message, title, sizeMb, limitMb))
             .setPositiveButton(android.R.string.ok, null)
             .show()
         if (currentUri == null && currentTitle == null) showWelcome()
