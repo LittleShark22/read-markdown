@@ -1,0 +1,38 @@
+/* =====================================================================
+   text-blocks.css —— 引用块等正文块
+   DeepSeek 网页版：左侧一条蓝色竖线 + 次要文字颜色。
+   ===================================================================== */
+
+blockquote {
+  margin: 0 0 16px;
+  padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--quote-border);
+  color: var(--text-secondary);
+}
+
+blockquote p {
+  margin: 0 0 8px;
+}
+
+blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* 引用里的嵌套引用 */
+blockquote blockquote {
+  margin-top: 8px;
+  border-left-color: var(--border);
+}
+
+/* 定义列表（少数 Markdown 扩展会用到） */
+dl {
+  margin: 0 0 16px;
+}
+dt {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+dd {
+  margin: 2px 0 8px 20px;
+  color: var(--text-secondary);
+}

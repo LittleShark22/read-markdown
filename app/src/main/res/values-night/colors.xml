@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  深色模式配色：只覆盖需要变化的那几个语义色，名字必须和 values/colors.xml 一致。
+  品牌蓝在深色下同样适用，所以不再重复声明。
+-->
+<resources>
+    <color name="code_green">#FF98C379</color>
+
+    <color name="reader_bg">#FF1B1C1F</color>
+    <color name="reader_bg_elevated">#FF222327</color>
+    <color name="reader_text">#FFE6E6E6</color>
+    <color name="reader_text_secondary">#FFA8ABB2</color>
+    <color name="reader_text_tertiary">#FF7C828B</color>
+    <color name="divider">#FF2E2F35</color>
+</resources>

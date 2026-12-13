@@ -1,0 +1,68 @@
+/* =====================================================================
+   welcome.css —— 「还没打开文件」时的引导页
+   只在列表为空时出现，颜色同样走 base.css 的变量，深浅色自动跟着变。
+   ===================================================================== */
+
+.welcome {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 72px 8px 48px;
+  text-align: center;
+}
+
+.welcome-icon {
+  display: block;
+  margin: 0 auto 26px;
+  color: var(--text-tertiary);
+}
+
+.welcome-title {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-strong);
+}
+
+.welcome-text {
+  margin: 0 0 34px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+
+.welcome-primary {
+  display: inline-block;
+  padding: 12px 26px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.welcome-primary:active {
+  opacity: 0.82;
+}
+
+.welcome-secondary {
+  display: block;
+  margin: 18px auto 0;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: var(--text-tertiary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.welcome-secondary:active {
+  color: var(--text-secondary);
+}

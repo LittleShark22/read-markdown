@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>ReadMarkdown</title>
+
+  <!-- 每种内容块一个样式文件，按顺序加载 -->
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/headings.css" />
+  <link rel="stylesheet" href="css/lists.css" />
+  <link rel="stylesheet" href="css/text-blocks.css" />
+  <link rel="stylesheet" href="css/table.css" />
+  <link rel="stylesheet" href="css/code-block.css" />
+  <link rel="stylesheet" href="css/code-theme.css" />
+  <link rel="stylesheet" href="css/welcome.css" />
+</head>
+<body>
+  <!-- app.js 把渲染结果写进这里 -->
+  <div id="content"></div>
+
+  <!-- 「还没打开文件」的引导页，由 app.js 复制进 #content -->
+  <template id="welcome">
+    <div class="welcome">
+      <svg class="welcome-icon" width="56" height="56" viewBox="0 0 24 24"
+           fill="none" stroke="currentColor" stroke-width="1.4"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+        <path d="M14 3v5h5" />
+        <path d="M9 13h6M9 17h4" />
+      </svg>
+      <h1 class="welcome-title">还没有打开文件</h1>
+      <p class="welcome-text">选一个 Markdown 文件开始阅读，下次打开应用会直接回到这里。</p>
+      <button type="button" class="welcome-primary" data-action="open">选择 Markdown 文件</button>
+      <button type="button" class="welcome-secondary" data-action="sample">先看看示例文档</button>
+    </div>
+  </template>
+
+  <!-- 第三方库：Markdown 解析 / 代码高亮 / HTML 消毒 -->
+  <script src="vendor/marked.min.js"></script>
+  <script src="vendor/highlight.min.js"></script>
+  <script src="vendor/purify.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

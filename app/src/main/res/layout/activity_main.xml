@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  界面结构：
+    DrawerLayout
+      ├─ 主内容：MaterialToolbar + WebView（Markdown 的排版全在 assets/web/ 里完成）
+      └─ 侧边栏：最近打开的文件列表 + 底部深色模式开关
+  侧边栏从左边滑出，也可以点左上角的三道杠打开。
+-->
+<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/drawer_layout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/reader_bg"
+    android:fitsSystemWindows="true">
+
+    <!-- ==================== 主内容 ==================== -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            android:background="@color/reader_bg"
+            app:title="@string/app_name"
+            app:titleTextColor="@color/reader_text"
+            app:subtitleTextColor="@color/reader_text_secondary" />
+
+        <WebView
+            android:id="@+id/webview"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@color/reader_bg" />
+
+    </LinearLayout>
+
+    <!-- ==================== 侧边栏 ==================== -->
+    <LinearLayout
+        android:id="@+id/drawer_content"
+        android:layout_width="300dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:background="@color/reader_bg_elevated"
+        android:fitsSystemWindows="true"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="20dp"
+            android:paddingTop="22dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="10dp"
+            android:letterSpacing="0.08"
+            android:text="@string/recent_title"
+            android:textColor="@color/reader_text_secondary"
+            android:textSize="12sp" />
+
+        <!-- 列表为空时显示这句话 -->
+        <TextView
+            android:id="@+id/recent_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="20dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="12dp"
+            android:lineSpacingExtra="4dp"
+            android:text="@string/recent_empty"
+            android:textColor="@color/reader_text_secondary"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/recent_list"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:paddingBottom="8dp" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/divider" />
+
+        <!-- 真实路径权限：有些来源（下载、媒体库）不给路径，开了这个才能查到 -->
+        <LinearLayout
+            android:id="@+id/perm_row"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/perm_path_title"
+                android:textColor="@color/reader_text"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/perm_state"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/perm_path_off"
+                android:textColor="@color/reader_text_secondary"
+                android:textSize="12sp" />
+
+        </LinearLayout>
+
+        <!-- 清空最近打开：列表为空时隐藏 -->
+        <LinearLayout
+            android:id="@+id/clear_row"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/clear_recents"
+                android:textColor="@color/reader_text"
+                android:textSize="14sp" />
+
+        </LinearLayout>
+
+        <!-- 主题切换：整行可点，右侧是开关 -->
+        <LinearLayout
+            android:id="@+id/theme_row"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingEnd="12dp">
+
+            <TextView
+                android:id="@+id/theme_label"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/theme_dark_mode"
+                android:textColor="@color/reader_text"
+                android:textSize="15sp" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/theme_switch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="0dp"
+                android:minWidth="0dp" />
+
+        </LinearLayout>
+
+    </LinearLayout>
+
+</androidx.drawerlayout.widget.DrawerLayout>

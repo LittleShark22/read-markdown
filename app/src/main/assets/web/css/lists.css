@@ -1,0 +1,59 @@
+/* =====================================================================
+   lists.css —— 有序列表 / 无序列表 / 任务列表（- [x]）
+   ===================================================================== */
+
+ul,
+ol {
+  margin: 0 0 16px;
+  padding-left: 26px;
+}
+
+li {
+  margin: 5px 0;
+}
+
+li > p {
+  margin: 0 0 4px;
+}
+
+/* 嵌套列表收紧间距 */
+ul ul,
+ol ol,
+ul ol,
+ol ul {
+  margin: 4px 0 0;
+}
+
+/* ---------- 任务列表 ---------- */
+/* JS 会给含复选框的 li 打上 .task；:has() 只是兜底（老版本 WebView 不认，
+   单独成规则，避免整条选择器列表作废连累 .task 这条基础样式） */
+li.task {
+  list-style: none;
+}
+
+li:has(> input[type="checkbox"]) {
+  list-style: none;
+}
+
+/* 复选框往外挪，占据原本圆点的位置，正文与普通列表项对齐 */
+li.task input[type="checkbox"] {
+  margin: 0 0 0 -20px;
+  width: 15px;
+  height: 15px;
+  vertical-align: baseline;
+  accent-color: var(--accent);
+  pointer-events: none;
+}
+
+li:has(> input[type="checkbox"]) input[type="checkbox"] {
+  margin: 0 0 0 -20px;
+  width: 15px;
+  height: 15px;
+  vertical-align: baseline;
+  accent-color: var(--accent);
+  pointer-events: none;
+}
+
+li.task.done {
+  color: var(--text-tertiary);
+}

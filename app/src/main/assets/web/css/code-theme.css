@@ -1,0 +1,106 @@
+/* =====================================================================
+   code-theme.css —— 代码高亮配色
+
+   highlight.js 是按「词法 token 类型」上色的（关键字、字符串、注释、
+   数字……），所以这一套配色**同时覆盖所有语言**，不需要为 Java / JSON /
+   C++ 各写一份。
+
+   具体色值不写在这里，而是取 base.css 里的 --syn-* 变量：
+   深色一套（One Dark Pro 系），浅色一套（GitHub Light 系），换主题自动切换。
+   ===================================================================== */
+
+/* 注释 */
+.hljs-comment,
+.hljs-quote {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+
+/* 关键字：if / return / class / function / import … */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-doctag,
+.hljs-formula {
+  color: var(--syn-keyword);
+}
+
+/* 字符串、正则、新增行 */
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-meta .hljs-string {
+  color: var(--syn-string);
+}
+
+/* 数字、常量、属性名（JSON 的 key 也走这里） */
+.hljs-number,
+.hljs-attr,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-selector-attr,
+.hljs-selector-pseudo {
+  color: var(--syn-number);
+}
+
+/* 函数名、方法名 */
+.hljs-title,
+.hljs-title.function_,
+.hljs-section {
+  color: var(--syn-function);
+}
+
+/* 类型、类名、内置对象 */
+.hljs-title.class_,
+.hljs-type,
+.hljs-built_in,
+.hljs-builtin-name {
+  color: var(--syn-type);
+}
+
+/* 运算符、符号 */
+.hljs-operator,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-link,
+.hljs-selector-id,
+.hljs-selector-class {
+  color: var(--syn-operator);
+}
+
+/* 标签名、属性名（HTML/XML） */
+.hljs-name,
+.hljs-tag {
+  color: var(--syn-tag);
+}
+
+/* 预处理器、宏、注解 */
+.hljs-meta,
+.hljs-meta .hljs-keyword {
+  color: var(--syn-meta);
+}
+
+/* 变量、参数 */
+.hljs-params,
+.hljs-subst {
+  color: var(--code-text);
+}
+
+/* 删除行（diff） */
+.hljs-deletion {
+  color: var(--syn-deleted);
+}
+
+/* 强调 */
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 700;
+}
+
+/* 未被识别的语言：保持普通代码色 */
+.hljs {
+  color: var(--code-text);
+  background: transparent;
+}
