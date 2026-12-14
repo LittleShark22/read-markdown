@@ -53,3 +53,41 @@ body.viewer-open .app-bar {
 .viewer-stage {
   top: var(--app-bar, 56px);
 }
+
+/* 阅读进度条：紧贴在顶栏下面的一条细线（2px 左右，够看见就行）。
+   轨道用和顶栏同一块半透明材质（同样的底色 + 一样的模糊）：没有进度的时候
+   它也不会把背后的正文完全盖住，只是像顶栏那样透出来。
+   填充色用品牌蓝 --accent，和链接、引用左边线是同一个蓝。 */
+.app-progress {
+  position: fixed;
+  top: var(--app-bar, 56px);
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 20;
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--chrome-bg);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  transition: opacity 140ms ease-out;
+}
+
+/* 查看器打开时和顶栏一起淡出：屏幕上已经没在阅读了，进度条就不必留 */
+body.viewer-open .app-progress {
+  opacity: 0;
+}
+
+/* 引导页没有文档，也就不需要进度 */
+body.is-welcome .app-progress {
+  display: none;
+}
+
+.app-progress-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  will-change: transform;
+}

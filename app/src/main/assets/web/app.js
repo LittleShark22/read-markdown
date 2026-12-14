@@ -22,6 +22,34 @@
     document.documentElement.style.setProperty("--app-bar", APP_BAR + "px");
   };
 
+  /* ---------------- 阅读进度（工具栏下面那条细线） ----------------
+     滚到最顶是 0、滚到最底是 1。滚动事件按帧合并，只改 transform，
+     不会触发重排；图表懒渲染、代码按需高亮把版面撑高时，ResizeObserver
+     会再算一次，进度条不会停在旧的比例上。 */
+
+  var progressFill = document.querySelector(".app-progress-fill");
+
+  function updateProgress() {
+    if (!progressFill) return;
+    var max = document.documentElement.scrollHeight - window.innerHeight;
+    var ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+    progressFill.style.transform = "scaleX(" + ratio.toFixed(4) + ")";
+  }
+
+  var progressFrame = 0;
+  function scheduleProgress() {
+    if (progressFrame) return;
+    progressFrame = window.requestAnimationFrame(function () {
+      progressFrame = 0;
+      updateProgress();
+    });
+  }
+
+  window.addEventListener("resize", scheduleProgress, { passive: true });
+  if (window.ResizeObserver) {
+    new ResizeObserver(scheduleProgress).observe(document.body);
+  }
+
   /* 语言代码 → 卡片上显示的名字 */
   var LANG_LABELS = {
     js: "JavaScript", javascript: "JavaScript", mjs: "JavaScript",
@@ -1165,9 +1193,34 @@
   }
 
   /* 点击目录条目后滚动到对应标题 */
+  /* 标题上面的图是懒渲染的：从目录跳过去时，滚动途中图才画出来会把版面撑高，
+     动画停在旧坐标上就落偏了。等滚动真的停下来（150ms 没新事件）再对齐一次；
+     没偏就不动。用户一碰屏幕就放弃这次对齐，免得把人拽回去。
+     注意不能一开始就用定时器硬对齐：平滑滚动还在跑的时候插一个 scrollTo，
+     WebView 会把剩余动画叠上去，反而冲过头（实测冲了 100px 多）。 */
+  var anchorTarget = null;
+  var anchorSettleTimer = 0;
+
+  window.addEventListener("scroll", function () {
+    if (!anchorTarget) return;
+    if (anchorSettleTimer) clearTimeout(anchorSettleTimer);
+    anchorSettleTimer = setTimeout(function () {
+      var el = anchorTarget;
+      anchorTarget = null;
+      if (!el || !document.body.contains(el)) return;
+      var target = Math.max(0, documentTop(el) - APP_BAR);
+      if (Math.abs(window.scrollY - target) > 4) window.scrollTo(0, target);
+    }, 150);
+  }, { passive: true });
+
+  window.addEventListener("touchstart", function () { anchorTarget = null; }, { passive: true });
+  window.addEventListener("wheel", function () { anchorTarget = null; }, { passive: true });
+  window.addEventListener("keydown", function () { anchorTarget = null; });
+
   window.scrollToAnchor = function (anchor) {
     var el = anchor ? document.getElementById(anchor) : null;
     if (!el) return false;
+    anchorTarget = el;
     el.scrollIntoView({ behavior: "smooth", block: "start" });
     return true;
   };
@@ -1199,20 +1252,16 @@
     return el.getBoundingClientRect().top + window.scrollY;
   }
 
-  window.getReadingPosition = function () {
-    var max = document.documentElement.scrollHeight - window.innerHeight;
-    var ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
-    var position = { ratio: ratio, anchor: "", anchorIndex: 0, anchorOffset: 0 };
-    if (!headingEls.length) return position;
-
-    // 找屏幕顶部上方最近的标题（第一个标题之前的正文就没有锚点，只剩比例）
-    // 顶部那段被工具栏盖住了，参照点往下让出 APP_BAR
+  /* 当前读到哪个标题：屏幕顶部（让出工具栏）再往下 60px 以内、
+     文档里最后一个已经滚过去的标题。保存阅读位置和目录里锁定当前项
+     用的是同一个判断，所以两边不会对不上。 */
+  function currentHeadingIndex() {
+    if (!headingEls.length) return -1;
     var limit = 60;
-    var top = window.scrollY + APP_BAR;
+    var line = window.scrollY + APP_BAR + limit;
 
     // 标题在文档里是按顺序往下排的，所以直接二分：
     // 上千个标题时逐个数一遍 getBoundingClientRect 要 30ms+，二分只要十来次
-    var line = top + limit;
     var lo = 0;
     var hi = headingEls.length - 1;
     var chosen = -1;
@@ -1225,6 +1274,22 @@
         hi = mid - 1;
       }
     }
+    return chosen;
+  }
+
+  /* Android 侧在打开目录之前调这个，拿到的下标就是目录里的第几项 */
+  window.getCurrentHeadingIndex = currentHeadingIndex;
+
+  window.getReadingPosition = function () {
+    var max = document.documentElement.scrollHeight - window.innerHeight;
+    var ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+    var position = { ratio: ratio, anchor: "", anchorIndex: 0, anchorOffset: 0 };
+    if (!headingEls.length) return position;
+
+    // 找屏幕顶部上方最近的标题（第一个标题之前的正文就没有锚点，只剩比例）
+    // 顶部那段被工具栏盖住了，参照点往下让出 APP_BAR
+    var top = window.scrollY + APP_BAR;
+    var chosen = currentHeadingIndex();
     if (chosen < 0) return position;
 
     var start = documentTop(headingEls[chosen].el);
@@ -1304,6 +1369,7 @@
   var positionEnabled = false;
 
   window.addEventListener("scroll", function () {
+    scheduleProgress();
     if (!positionEnabled || positionTimer) return;
     positionTimer = setTimeout(function () {
       positionTimer = null;
@@ -1334,6 +1400,7 @@
     var template = document.getElementById("welcome");
     if (!template) return;
 
+    document.body.classList.add("is-welcome");
     window.closeChartOverlay();
     if (chartObserver) {
       chartObserver.disconnect();
@@ -1371,6 +1438,7 @@
     }
 
     window.scrollTo(0, 0);
+    updateProgress();
     // 引导页没有标题，目录要清空
     reportToc({ minLevel: 1, items: [] });
   };
@@ -1378,6 +1446,7 @@
   /* Android 侧调用的入口 */
   window.renderMarkdown = function (markdown, positionJson, exact) {
     var started = performance.now();
+    document.body.classList.remove("is-welcome");
     // 换文档时如果还开着看图浮层，先关掉，别让浮层里留着上一篇的图
     window.closeChartOverlay();
     // 顺手把浮层的 DOM 先建好（display:none，不影响排版），
@@ -1422,6 +1491,7 @@
     var mode = window.restoreReadingPosition(position, exact === true);
     // 位置恢复之后再给这一屏上色，保证首帧就是有颜色的
     highlightNearViewport();
+    updateProgress();
     try {
       if (window.ReaderBridge && window.ReaderBridge.onPositionRestored) {
         window.ReaderBridge.onPositionRestored(mode, position !== null);

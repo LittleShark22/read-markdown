@@ -241,6 +241,25 @@ class MarkdownRenderer(
         }
     }
 
+    /**
+     * 当前读到哪个标题：返回目录里的下标（对应 headingEls 的顺序），
+     * 还没到第一个标题或页面没准备好时回调 null。
+     *
+     * 判断规则和保存阅读位置完全一致（app.js 的 currentHeadingIndex），
+     * 目录里的高亮和「上次读到哪」不会指向不同的标题。
+     */
+    fun currentHeadingIndex(onResult: (Int?) -> Unit) {
+        if (destroyed || !pageReady) {
+            onResult(null)
+            return
+        }
+        webView.evaluateJavascript(
+            "window.getCurrentHeadingIndex ? window.getCurrentHeadingIndex() : -1;"
+        ) { value ->
+            onResult(value?.trim()?.toIntOrNull()?.takeIf { it >= 0 })
+        }
+    }
+
     /** 显示「还没打开文件」的引导页。 */
     fun showWelcome() {
         if (destroyed) return

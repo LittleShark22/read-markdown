@@ -545,18 +545,24 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, R.string.toc_empty, Toast.LENGTH_SHORT).show()
             return
         }
-        showTocDialog()
+        // 先问网页「现在读到第几个标题」，再拿这个下标去高亮和定位
+        renderer.currentHeadingIndex { index ->
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) showTocDialog(index ?: -1)
+            }
+        }
     }
 
-    private fun showTocDialog() {
+    private fun showTocDialog(currentIndex: Int) {
         val dialogBinding = DialogTocBinding.inflate(layoutInflater)
         val dialog = MaterialAlertDialogBuilder(this)
             .setView(dialogBinding.root)
             .setNegativeButton(R.string.details_close, null)
             .create()
 
-        dialogBinding.tocList.layoutManager = LinearLayoutManager(this)
-        dialogBinding.tocList.adapter = TocAdapter(currentToc) { item ->
+        val layoutManager = LinearLayoutManager(this)
+        dialogBinding.tocList.layoutManager = layoutManager
+        dialogBinding.tocList.adapter = TocAdapter(currentToc, currentIndex) { item ->
             renderer.scrollToAnchor(item.anchor)
             dialog.dismiss()
         }
@@ -570,6 +576,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         dialog.show()
+
+        // 打开时直接停在当前那一节，上面留两行上下文；章节靠后就贴到底部，不强行留白
+        if (currentIndex >= 0) {
+            val target = (currentIndex - 2).coerceAtLeast(0)
+            dialogBinding.tocList.post {
+                layoutManager.scrollToPositionWithOffset(target, 0)
+            }
+        }
     }
 
     // ---------------------------------------------------------------- 刷新
