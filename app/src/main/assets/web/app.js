@@ -800,17 +800,14 @@
     if (viewY < -limitY) viewY = -limitY;
   }
 
-  /* 比可视区大就把左上角对齐，小的话居中 */
+  /* 逐轴摆位：装得下的轴居中，装不下的轴贴左上角 */
   function resetPlacement() {
     var rect = stageEl.getBoundingClientRect();
     var s = visualSize();
-    if (s.w <= rect.width - VIEW_PAD && s.h <= rect.height - VIEW_PAD) {
-      viewX = 0;
-      viewY = 0;
-      return;
-    }
-    viewX = VIEW_PAD - (rect.width - s.w) / 2;
-    viewY = VIEW_PAD - (rect.height - s.h) / 2;
+    var innerW = rect.width - VIEW_PAD * 2;
+    var innerH = rect.height - VIEW_PAD * 2;
+    viewX = s.w <= innerW ? 0 : VIEW_PAD - (rect.width - s.w) / 2;
+    viewY = s.h <= innerH ? 0 : VIEW_PAD - (rect.height - s.h) / 2;
   }
 
   /* 代码：整块能塞进可视区就缩到刚好放下，否则保持 1:1（字最清楚） */
