@@ -83,6 +83,12 @@
 
 /* ---------- 行内代码 `xxx` ---------- */
 :not(pre) > code {
+  /* 一行放不下时整块挪到下一行（inline-block 本身不拆开）；
+     整行也放不下才在块内换行，所以再加 max-width:100% + 允许断词。
+     不这么写的话 white-space:nowrap 会把页面横向撑宽 */
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: baseline;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Roboto Mono",
     "Noto Sans Mono", monospace;
   font-size: 0.86em;
@@ -91,7 +97,10 @@
   border: 1px solid var(--inline-code-border);
   border-radius: 5px;
   padding: 1px 6px;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
 }
 
 /* 右上角按钮组：放大 + 复制 */
