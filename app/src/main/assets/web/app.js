@@ -257,6 +257,44 @@
     watchCardForHighlight(card);
   }
 
+  /* 把 <table> 包成带 TABLE 标签和放大按钮的卡片，表体仍可横向滑动 */
+  function buildTableCard(table) {
+    if (table.closest && table.closest(".table-card")) return;
+    var card = document.createElement("div");
+    card.className = "table-card";
+
+    var head = document.createElement("div");
+    head.className = "code-head";
+
+    var labelEl = document.createElement("span");
+    labelEl.className = "code-lang";
+    labelEl.textContent = "TABLE";
+
+    var zoomBtn = document.createElement("button");
+    zoomBtn.className = "copy-btn";
+    zoomBtn.type = "button";
+    zoomBtn.textContent = "放大";
+    zoomBtn.addEventListener("click", function () {
+      // 和代码块一样：默认横屏样式（内容转 90°），全屏里可缩放、拖动、切横竖
+      openViewer(table, { kind: "code", title: "TABLE", rotated: true });
+    });
+
+    var actions = document.createElement("div");
+    actions.className = "code-actions";
+    actions.appendChild(zoomBtn);
+
+    head.appendChild(labelEl);
+    head.appendChild(actions);
+
+    var wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+
+    table.replaceWith(card);
+    wrap.appendChild(table);
+    card.appendChild(head);
+    card.appendChild(wrap);
+  }
+
   /* ------------------------------------------------------------------
      Mermaid 图表
 
@@ -1110,17 +1148,10 @@
       }
     }
 
-    // 2. 表格 → 外面包一层横向滚动容器
+    // 2. 表格 → 卡片（TABLE 标签 + 放大），表体仍走横向滚动容器
     var tables = content.querySelectorAll("table");
     for (var j = 0; j < tables.length; j++) {
-      var table = tables[j];
-      if (table.parentElement && table.parentElement.classList.contains("table-wrap")) {
-        continue;
-      }
-      var wrap = document.createElement("div");
-      wrap.className = "table-wrap";
-      table.replaceWith(wrap);
-      wrap.appendChild(table);
+      buildTableCard(tables[j]);
     }
 
     // 3. 任务列表 → 打标记（去圆点、已完成变灰由 lists.css 负责）

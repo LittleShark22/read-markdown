@@ -192,6 +192,18 @@ html[data-theme="light"] .viewer-backdrop {
   tab-size: 4;
 }
 
+/* 表格放进浮层：按内容自然宽度排（和正文里一样不折行），不能继承 100% 宽
+   把整张表压进手机一屏；给个底色，半透明垫子上的字才够清楚 */
+.viewer-content > table {
+  width: max-content;
+  max-width: none;
+  border-collapse: collapse;
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .viewer-hint {
   position: absolute;
   left: 0;

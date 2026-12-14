@@ -1,7 +1,27 @@
 /* =====================================================================
    table.css —— 表格
-   手机屏幕窄，所以表格外再包一层可横向滚动的 .table-wrap（由 app.js 添加）。
+   手机屏幕窄，一行里元素太多、太长时靠外层 .table-wrap 横向滑动看右边。
+   结构（由 app.js 生成）：
+     .table-card
+       .code-head    → 左侧 TABLE 标签 + 右侧放大按钮
+       .table-wrap   → 横向滚动容器
+         table
    ===================================================================== */
+
+.table-card {
+  margin: 0 0 18px;
+  /* 表体沿用页面底色：表头行的底色和卡片标题栏、代码卡片都不撞，层次更清楚 */
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.table-card .table-wrap {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
 
 .table-wrap {
   margin: 0 0 18px;
@@ -40,5 +60,15 @@ tbody tr:last-child td {
   border-bottom: 0;
 }
 
-/* 行内代码的换行规则在 code-block.css：一行装得下整块换行，装不下才在块内断行。
-   这里不再单独加 nowrap，否则长代码会把整张表撑得比屏幕还宽。 */
+/* 表格里的行内代码保持原来的一整块不折行：单元格太长就把表格撑宽，
+   靠外层 .table-wrap 横向滑动看右边（普通正文里的行内代码规则仍按
+   code-block.css 里的来）。选择器要比 code-block.css 的 :not(pre) > code
+   更具体，否则会被那边的 inline-block / white-space: normal 覆盖。 */
+table td code,
+table th code {
+  display: inline;
+  max-width: none;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
