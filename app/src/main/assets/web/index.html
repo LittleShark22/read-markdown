@@ -23,6 +23,11 @@
   <!-- 顶栏那一层的底色和模糊；原生工具栏背景是透明的，标题图标画在它上面 -->
   <div class="app-bar" aria-hidden="true"></div>
 
+  <!-- 阅读进度：工具栏下面那条细线。轨道沿用顶栏的半透明材质，没进度时也只是透出正文 -->
+  <div class="app-progress" aria-hidden="true">
+    <div class="app-progress-fill"></div>
+  </div>
+
   <!-- app.js 把渲染结果写进这里 -->
   <div id="content"></div>
 

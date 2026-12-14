@@ -18,5 +18,8 @@
     <color name="reader_text_tertiary">#FF8B949E</color>
     <color name="divider">#FFE7E8EC</color>
 
+    <!-- 目录里「当前读到的那一节」的按压波纹（压在品牌蓝上，淡一点就行） -->
+    <color name="toc_current_ripple">#33FFFFFF</color>
+
     <color name="white">#FFFFFFFF</color>
 </resources>

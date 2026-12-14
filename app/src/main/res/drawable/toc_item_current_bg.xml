@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  目录里「当前读到的那一节」：品牌蓝圆角块，四周内缩一点，
+  不贴着弹窗边。波纹也一起内缩，按下去才不会有方角露在圆角外面。
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/toc_current_ripple">
+    <item android:id="@android:id/mask">
+        <inset
+            android:insetLeft="10dp"
+            android:insetRight="10dp"
+            android:insetTop="4dp"
+            android:insetBottom="4dp">
+            <shape android:shape="rectangle">
+                <corners android:radius="10dp" />
+                <solid android:color="@color/white" />
+            </shape>
+        </inset>
+    </item>
+    <item>
+        <inset
+            android:insetLeft="10dp"
+            android:insetRight="10dp"
+            android:insetTop="4dp"
+            android:insetBottom="4dp">
+            <shape android:shape="rectangle">
+                <corners android:radius="10dp" />
+                <solid android:color="@color/brand_blue" />
+            </shape>
+        </inset>
+    </item>
+</ripple>
