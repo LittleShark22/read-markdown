@@ -21,26 +21,34 @@ h1 {
   font-size: 26px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--border);
+  color: var(--heading-1);
 }
 
 h2 {
   font-size: 21px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
+  color: var(--heading-2);
 }
 
 h3 {
   font-size: 18px;
+  color: var(--heading-3);
 }
 
 h4 {
   font-size: 16px;
+  color: var(--heading-4);
 }
 
-h5,
+h5 {
+  font-size: 15px;
+  color: var(--heading-5);
+}
+
 h6 {
   font-size: 15px;
-  color: var(--text-secondary);
+  color: var(--heading-6);
 }
 
 /* 标题紧挨着开头时，不要顶出太大空白 */
