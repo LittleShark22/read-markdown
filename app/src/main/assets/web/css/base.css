@@ -20,6 +20,14 @@
   --accent: #4d6bfe;
   --selection: rgba(77, 107, 254, 0.35);
 
+  /* 标题配色：深色模式用高亮粉彩色，越靠前越醒目 */
+  --heading-1: #9aabff;
+  --heading-2: #8bbcff;
+  --heading-3: #6fd0dc;
+  --heading-4: #b2d98e;
+  --heading-5: #f0cf8e;
+  --heading-6: #d98fe8;
+
   /* 代码 */
   --code-bg: #222327;
   --code-header: #2a2b30;
@@ -60,6 +68,14 @@ html[data-theme="light"] {
   --border: rgba(0, 0, 0, 0.1);
   --accent: #4d6bfe;
   --selection: rgba(77, 107, 254, 0.18);
+
+  /* 标题配色：与深色同色相，压暗明度，保证白底上对比度 ≥ 4.5 */
+  --heading-1: #1f3ac1;
+  --heading-2: #155dc1;
+  --heading-3: #0e7f8e;
+  --heading-4: #4e7b24;
+  --heading-5: #936510;
+  --heading-6: #8f26a1;
 
   --code-bg: #f6f7f9;
   --code-header: #eef0f3;
