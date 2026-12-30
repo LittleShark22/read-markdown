@@ -800,12 +800,22 @@
     if (viewY < -limitY) viewY = -limitY;
   }
 
-  /* 逐轴摆位：装得下的轴居中，装不下的轴贴左上角 */
+  /* 逐轴摆位：装得下的轴居中，装不下的轴贴「阅读方向的起点」。
+     横屏样式时内容顺时针转了 90°：内容的水平方向对应屏幕竖直方向
+     （阅读的左边 = 屏幕的顶边），内容的竖直方向对应屏幕水平方向
+     （阅读的上边 = 屏幕的右边）。所以旋转状态下超出屏幕高度的要贴右，
+     否则阅读时开头会被挤到屏幕底部，看着像跑到了左下角。 */
   function resetPlacement() {
     var rect = stageEl.getBoundingClientRect();
     var s = visualSize();
     var innerW = rect.width - VIEW_PAD * 2;
     var innerH = rect.height - VIEW_PAD * 2;
+    if (viewRotated) {
+      // 旋转后：内容宽度 = s.h（屏幕竖直），内容高度 = s.w（屏幕水平）
+      viewY = s.h <= innerH ? 0 : VIEW_PAD - (rect.height - s.h) / 2;
+      viewX = s.w <= innerW ? 0 : rect.width / 2 - VIEW_PAD - s.w / 2;
+      return;
+    }
     viewX = s.w <= innerW ? 0 : VIEW_PAD - (rect.width - s.w) / 2;
     viewY = s.h <= innerH ? 0 : VIEW_PAD - (rect.height - s.h) / 2;
   }
