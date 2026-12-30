@@ -72,11 +72,11 @@ $env:JAVA_HOME = "C:\Users\1\.jdks\jdk-25.0.2"   # 换成你自己的 JDK
 ```
 app/src/main/
 ├─ java/com/example/readmarkdown/
-│  ├─ MainActivity.kt          主界面：抽屉、打开文件、最近列表、主题
+│  ├─ MainActivity.kt          主界面：打开文件、渲染调度、状态保存与页面回调
 │  ├─ ReadMarkdownApp.kt       启动时应用主题
-│  ├─ data/                    RecentFilesStore、DocumentResolver、ThemePrefs、ReadingPosition
+│  ├─ data/                    RecentFilesStore、DocumentResolver、DocumentAccess（SAF 读取）、ThemePrefs、ReadingPosition
 │  ├─ reader/MarkdownRenderer.kt  WebView 初始化、渲染调度、JS 桥
-│  └─ ui/                      最近列表适配器、时间/大小格式化
+│  └─ ui/                      最近列表适配器与控制器、目录弹窗、各类对话框、时间/大小格式化
 ├─ assets/web/                 HTML/CSS/JS 渲染层
 │  ├─ vendor/                  marked、highlight.js、DOMPurify（本地，离线可用）
 │  └─ css/                     按文本块类型拆分的样式（mermaid.css 是图表卡片，viewer.css 是全屏查看浮层）
