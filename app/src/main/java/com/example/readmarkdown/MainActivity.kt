@@ -1,13 +1,11 @@
 package com.example.readmarkdown
 
-import android.content.Intent
 import android.content.res.Configuration
 import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
-import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -18,24 +16,22 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.ActionBarDrawerToggle
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.Toolbar
 import androidx.core.view.GravityCompat
-import androidx.recyclerview.widget.LinearLayoutManager
-import com.example.readmarkdown.data.DocumentInfo
+import com.example.readmarkdown.data.DocumentAccess
 import com.example.readmarkdown.data.DocumentResolver
+import com.example.readmarkdown.data.FileStamp
 import com.example.readmarkdown.data.RecentFile
 import com.example.readmarkdown.data.RecentFilesStore
 import com.example.readmarkdown.data.ReadingPosition
 import com.example.readmarkdown.data.ThemePrefs
+import com.example.readmarkdown.data.stampOf
 import com.example.readmarkdown.databinding.ActivityMainBinding
-import com.example.readmarkdown.databinding.DialogFileDetailsBinding
-import com.example.readmarkdown.databinding.DialogTocBinding
 import com.example.readmarkdown.reader.MarkdownRenderer
 import com.example.readmarkdown.reader.Toc
-import com.example.readmarkdown.ui.Formats
-import com.example.readmarkdown.ui.RecentAdapter
-import com.example.readmarkdown.ui.TocAdapter
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.example.readmarkdown.ui.Dialogs
+import com.example.readmarkdown.ui.RecentsController
+import com.example.readmarkdown.ui.installToolbarTitle
+import com.example.readmarkdown.ui.showTocDialog
 import com.google.android.material.snackbar.Snackbar
 import java.io.IOException
 
@@ -44,8 +40,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var renderer: MarkdownRenderer
     private lateinit var recentStore: RecentFilesStore
-    private lateinit var recentAdapter: RecentAdapter
+    private lateinit var access: DocumentAccess
     private lateinit var resolver: DocumentResolver
+    private lateinit var recents: RecentsController
 
     /** 当前正在看的文件；null 表示看的是内置示例 */
     private var currentUri: String? = null
@@ -72,8 +69,6 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var toolbarTitle: TextView
 
-    private data class FileStamp(val sizeBytes: Long?, val modified: Long?)
-
     /** 单篇文档的体积上限。再大 DOM 会把 WebView 渲染进程撑爆（系统直接杀进程）。 */
     private val maxRenderBytes = 4L * 1024 * 1024
 
@@ -88,7 +83,7 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         setSupportActionBar(binding.toolbar)
-        setUpToolbarTitle()
+        toolbarTitle = installToolbarTitle(this, binding.toolbar) { showToc() }
 
         // 工具栏是浮在 WebView 上面的，布局完成后再把它的高度告诉网页
         binding.toolbar.post {
@@ -142,11 +137,21 @@ class MainActivity : AppCompatActivity() {
         renderer.setNightMode(ThemePrefs.isDark(this))
 
         recentStore = RecentFilesStore(this)
+        access = DocumentAccess(this)
         resolver = DocumentResolver(contentResolver)
+        recents = RecentsController(
+            activity = this,
+            binding = binding,
+            store = recentStore,
+            access = access,
+            isCurrent = { uri -> currentUri == uri },
+            onOpen = { file -> openRecent(file) },
+            onDetails = { file -> showDetails(file) },
+            onRemovedCurrent = { openMostRecentOrWelcome() },
+            onShowWelcome = { showWelcome() }
+        )
         setUpDrawer()
-        setUpRecentList()
-        setUpThemeSwitch()
-        binding.clearRow.setOnClickListener { confirmClearRecents() }
+        recents.setUp()
 
         // 全屏看图时按返回键，先关浮层；没开浮层才走默认的退出逻辑
         onBackPressedDispatcher.addCallback(
@@ -186,7 +191,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        refreshRecents()
+        recents.refresh()
     }
 
     override fun onResume() {
@@ -259,52 +264,13 @@ class MainActivity : AppCompatActivity() {
         toggle.syncState()
     }
 
-    private fun setUpRecentList() {
-        recentAdapter = RecentAdapter(
-            onItemClick = { file -> openRecent(file) },
-            onDetails = { file -> showDetails(file) },
-            onLongPress = { file -> confirmForgetRecent(file) }
-        )
-        binding.recentList.layoutManager = LinearLayoutManager(this)
-        // 行高固定，列表更新时不用反复测量
-        binding.recentList.setHasFixedSize(true)
-        binding.recentList.adapter = recentAdapter
-    }
-
-    private fun refreshRecents() {
-        if (!::recentAdapter.isInitialized) return
-        val files = recentStore.all()
-        recentAdapter.submit(files)
-        binding.recentEmpty.visibility = if (files.isEmpty()) View.VISIBLE else View.GONE
-        binding.clearRow.visibility = if (files.isEmpty()) View.GONE else View.VISIBLE
-    }
-
     private fun openRecent(file: RecentFile) {
-        binding.drawerLayout.closeDrawer(GravityCompat.START)
         loadUri(
             Uri.parse(file.uri),
             knownName = file.name,
             fromRecent = true,
             position = file.position
         )
-    }
-
-    private fun setUpThemeSwitch() {
-        binding.themeSwitch.isChecked = ThemePrefs.isDark(this)
-        binding.themeSwitch.setOnCheckedChangeListener { _, isChecked ->
-            // 保存后 AppCompatDelegate 会把 Activity 重建一遍，颜色跟着换掉
-            ThemePrefs.setDark(this, isChecked)
-        }
-        binding.themeRow.setOnClickListener { binding.themeSwitch.toggle() }
-    }
-
-    private fun confirmClearRecents() {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.clear_recents_title)
-            .setMessage(R.string.clear_recents_message)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.clear) { _, _ -> clearRecents() }
-            .show()
     }
 
     // ---------------------------------------------------------------- 读文件
@@ -412,10 +378,10 @@ class MainActivity : AppCompatActivity() {
         Thread {
             val info = runCatching { resolver.resolve(uri) }.getOrNull()
             val result = runCatching {
-                val text = readDocument(uri) ?: throw IOException(uri.toString())
+                val text = access.readText(uri) ?: throw IOException(uri.toString())
                 Document(
-                    title = knownName ?: info?.name ?: fallbackName(uri),
-                    content = stripBom(text)
+                    title = knownName ?: info?.name ?: access.fallbackName(uri),
+                    content = access.stripBom(text)
                 )
             }
 
@@ -430,7 +396,9 @@ class MainActivity : AppCompatActivity() {
                         // 兜底按真实字节数算：中文一个字三字节，用 length 会低估，上限就形同虚设
                         ?: document.content.toByteArray(Charsets.UTF_8).size.toLong()
                     if (bytes > maxRenderBytes) {
-                        showTooLargeDialog(document.title, bytes)
+                        Dialogs.showTooLargeDialog(this, document.title, bytes, maxRenderBytes)
+                        // 引导页没有当前文档，提示关掉后继续保持引导页
+                        if (currentUri == null && currentTitle == null) showWelcome()
                         return@runOnUiThread
                     }
                     currentUri = uri.toString()
@@ -444,10 +412,17 @@ class MainActivity : AppCompatActivity() {
                         loadedStamp?.modified
                     )
                     render(document.title, document.content, targetPosition, exact)
-                    if (countAsOpen) rememberRecent(uri, document.title)
-                    takePersistablePermission(uri)
+                    if (countAsOpen) recents.remember(uri.toString(), document.title)
+                    access.takePersistablePermission(uri)
                 }.onFailure { error ->
-                    if (fromRecent) showMissingDialog(uri) else showError(error)
+                    if (fromRecent) {
+                        Dialogs.showMissingDialog(
+                            this,
+                            recentStore.find(uri.toString())?.name ?: currentTitle
+                        ) { recents.forget(uri) }
+                    } else {
+                        showError(error)
+                    }
                 }
             }
         }.start()
@@ -506,33 +481,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 读取文档内容。地址是 SAF 给的，读不出来就是文件被移走/删掉了，交给调用方处理。 */
-    private fun readDocument(uri: Uri): String? = runCatching {
-        contentResolver.openInputStream(uri)?.use { stream ->
-            stream.bufferedReader().use { it.readText() }
-        }
-    }.getOrNull()
-
     // ---------------------------------------------------------------- 目录
-
-    /** 工具栏标题：只显示文件名，点击弹出目录。 */
-    private fun setUpToolbarTitle() {
-        supportActionBar?.setDisplayShowTitleEnabled(false)
-        binding.toolbar.title = null
-        binding.toolbar.subtitle = null
-
-        val view = LayoutInflater.from(this)
-            .inflate(R.layout.view_toolbar_title, binding.toolbar, false)
-        view.setOnClickListener { showToc() }
-        binding.toolbar.addView(
-            view,
-            Toolbar.LayoutParams(
-                Toolbar.LayoutParams.WRAP_CONTENT,
-                Toolbar.LayoutParams.MATCH_PARENT
-            )
-        )
-        toolbarTitle = view.findViewById(R.id.toolbar_title)
-    }
 
     private fun showToc() {
         // 引导页没有文档，标题只是占位
@@ -548,40 +497,11 @@ class MainActivity : AppCompatActivity() {
         // 先问网页「现在读到第几个标题」，再拿这个下标去高亮和定位
         renderer.currentHeadingIndex { index ->
             runOnUiThread {
-                if (!isFinishing && !isDestroyed) showTocDialog(index ?: -1)
-            }
-        }
-    }
-
-    private fun showTocDialog(currentIndex: Int) {
-        val dialogBinding = DialogTocBinding.inflate(layoutInflater)
-        val dialog = MaterialAlertDialogBuilder(this)
-            .setView(dialogBinding.root)
-            .setNegativeButton(R.string.details_close, null)
-            .create()
-
-        val layoutManager = LinearLayoutManager(this)
-        dialogBinding.tocList.layoutManager = layoutManager
-        dialogBinding.tocList.adapter = TocAdapter(currentToc, currentIndex) { item ->
-            renderer.scrollToAnchor(item.anchor)
-            dialog.dismiss()
-        }
-
-        // 行高固定 44dp，条目少就贴内容，多了最多占屏幕 60% 再滚动
-        val metrics = resources.displayMetrics
-        val rowHeight = (44 * metrics.density).toInt()
-        val maxHeight = (metrics.heightPixels * 0.6f).toInt()
-        dialogBinding.tocList.layoutParams = dialogBinding.tocList.layoutParams.apply {
-            height = minOf(rowHeight * currentToc.items.size, maxHeight)
-        }
-
-        dialog.show()
-
-        // 打开时直接停在当前那一节，上面留两行上下文；章节靠后就贴到底部，不强行留白
-        if (currentIndex >= 0) {
-            val target = (currentIndex - 2).coerceAtLeast(0)
-            dialogBinding.tocList.post {
-                layoutManager.scrollToPositionWithOffset(target, 0)
+                if (!isFinishing && !isDestroyed) {
+                    showTocDialog(this, currentToc, index ?: -1) { item ->
+                        renderer.scrollToAnchor(item.anchor)
+                    }
+                }
             }
         }
     }
@@ -633,10 +553,6 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    /** 文件的时间戳/大小，全部来自 SAF 的元数据。 */
-    private fun stampOf(info: DocumentInfo?): FileStamp? =
-        info?.let { FileStamp(it.sizeBytes, it.lastModified) }
-
     private fun showFileUpdatedBar() {
         if (updateBar?.isShown == true) return
         updateBar = Snackbar
@@ -645,116 +561,7 @@ class MainActivity : AppCompatActivity() {
         updateBar?.show()
     }
 
-    /** 文件超过渲染上限：说清楚原因，不打开、也不记入最近列表。 */
-    private fun showTooLargeDialog(title: String, bytes: Long) {
-        val sizeMb = bytes / 1024f / 1024f
-        val limitMb = (maxRenderBytes / 1024 / 1024).toInt()
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.file_too_large_title)
-            .setMessage(getString(R.string.file_too_large_message, title, sizeMb, limitMb))
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-        if (currentUri == null && currentTitle == null) showWelcome()
-    }
-
-    private fun rememberRecent(uri: Uri, name: String) {
-        recentStore.add(uri.toString(), name)
-        refreshRecents()
-    }
-
-    /** 让 SAF 授予的读权限在重启后依然有效，否则下次从最近列表打开会失败。 */
-    private fun takePersistablePermission(uri: Uri) {
-        runCatching {
-            contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-        }
-    }
-
-    /** 问不到显示名时的兜底：地址最后一段，实在没有就用「未命名文档」。 */
-    private fun fallbackName(uri: Uri): String =
-        uri.lastPathSegment ?: getString(R.string.untitled)
-
-    private fun stripBom(raw: String): String = raw.removePrefix("\uFEFF")
-
     // ---------------------------------------------------------------- 提示
-
-    /** 最近列表里的文件打不开了：告诉用户，并问要不要把它移出列表。 */
-    private fun showMissingDialog(uri: Uri) {
-        val name = recentStore.find(uri.toString())?.name ?: currentTitle
-        val message = if (name.isNullOrBlank()) {
-            getString(R.string.file_missing_gone)
-        } else {
-            getString(R.string.file_missing_message, name)
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.file_missing_title)
-            .setMessage(message)
-            .setPositiveButton(R.string.remove) { _, _ -> removeMissingRecent(uri) }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
-    }
-
-    /**
-     * 删掉一条最近记录，界面跟着记录的状态走：
-     *
-     * - 删的是正在看的那篇 → 打开次新的那条（没有就回引导页）
-     * - 删完最后一条 → 页面回到引导页，免得面板空了、页面还停在旧文档上
-     * - 其它情况 → 只动列表，正在读的内容不动
-     */
-    private fun forgetRecent(uri: Uri) {
-        val wasCurrent = currentUri == uri.toString()
-        recentStore.remove(uri.toString())
-        refreshRecents()
-        releasePersistablePermission(uri)
-        when {
-            wasCurrent -> {
-                binding.drawerLayout.closeDrawers()
-                openMostRecentOrWelcome()
-            }
-
-            recentStore.all().isEmpty() -> {
-                binding.drawerLayout.closeDrawers()
-                showWelcome()
-            }
-        }
-    }
-
-    /** 文件已经打不开：删记录，界面按 [forgetRecent] 的规则调整。 */
-    private fun removeMissingRecent(uri: Uri) = forgetRecent(uri)
-
-    /** 长按最近条目：确认之后把这条记录删掉（文件本身不动）。 */
-    private fun confirmForgetRecent(file: RecentFile) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.forget_recent_title)
-            .setMessage(getString(R.string.forget_recent_message, file.name))
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.details_remove_record) { _, _ ->
-                forgetRecent(Uri.parse(file.uri))
-                Toast.makeText(this, R.string.record_removed, Toast.LENGTH_SHORT).show()
-            }
-            .show()
-    }
-
-    private fun clearRecents() {
-        // 列表清空之后主界面也要回到引导页，所以当前这篇同样不再需要读权限
-        recentStore.all().forEach { file -> releasePersistablePermission(Uri.parse(file.uri)) }
-        recentStore.clear()
-        refreshRecents()
-        showWelcome()
-        binding.drawerLayout.closeDrawers()
-        Toast.makeText(this, R.string.recents_cleared, Toast.LENGTH_SHORT).show()
-    }
-
-    private fun releasePersistablePermission(uri: Uri) {
-        runCatching {
-            contentResolver.releasePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-        }
-    }
 
     private fun showError(error: Throwable) {
         val reason = error.message ?: error::class.java.simpleName
@@ -768,38 +575,15 @@ class MainActivity : AppCompatActivity() {
         val uri = Uri.parse(file.uri)
         Thread {
             val info = runCatching { resolver.resolve(uri) }.getOrNull()
-            val readable = runCatching {
-                contentResolver.openInputStream(uri)?.use { true } ?: false
-            }.getOrDefault(false)
+            val readable = access.canOpen(uri)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                showDetailsDialog(file, info, readable)
+                Dialogs.showFileDetailsDialog(this, file, info, readable) {
+                    recents.forget(uri)
+                    Toast.makeText(this, R.string.record_removed, Toast.LENGTH_SHORT).show()
+                }
             }
         }.start()
-    }
-
-    private fun showDetailsDialog(file: RecentFile, info: DocumentInfo?, readable: Boolean) {
-        val dialogBinding = DialogFileDetailsBinding.inflate(layoutInflater)
-        val uri = Uri.parse(file.uri)
-
-        dialogBinding.detailName.text = file.name
-        dialogBinding.detailSize.text = Formats.size(info?.sizeBytes)
-        dialogBinding.detailModified.text = Formats.dateTime(info?.lastModified ?: 0L)
-        dialogBinding.detailOpened.text = Formats.dateTime(file.openedAt)
-        dialogBinding.detailCount.text = getString(R.string.details_count_value, file.openCount)
-        dialogBinding.detailStatus.text = getString(
-            if (readable) R.string.details_status_ok else R.string.details_status_missing
-        )
-
-        val builder = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.details_title)
-            .setView(dialogBinding.root)
-            .setPositiveButton(R.string.details_close, null)
-            .setNegativeButton(R.string.details_remove_record) { _, _ ->
-                forgetRecent(uri)
-                Toast.makeText(this, R.string.record_removed, Toast.LENGTH_SHORT).show()
-            }
-        builder.show()
     }
 
     private data class Document(val title: String, val content: String)
@@ -841,8 +625,8 @@ class MainActivity : AppCompatActivity() {
         const val TAG = "MainActivity"
         const val KEY_URI = "state_uri"
         const val KEY_TITLE = "state_title"
-    const val KEY_POSITION = "state_position"
-    const val KEY_SAMPLE = "state_sample"
+        const val KEY_POSITION = "state_position"
+        const val KEY_SAMPLE = "state_sample"
 
         /** 页面回传的恢复结果：上次的锚点在改过的文档里找不到了 */
         const val MODE_TOP_MISS = "top-miss"
